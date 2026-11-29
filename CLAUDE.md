@@ -223,8 +223,8 @@ cd backend && uv sync
 - **翻譯檔仍不分來源**：`{video}.{target}.translated.srt` 只有一份，YouTube 與 Whisper 來源翻同一語言會互相覆寫（既有設計）。
 - Whisper 輸出本身偏簡體，目前**沒有**套 OpenCC；是否做翻譯輸出（L2）或原始字幕（L3）繁化，風險與做法見 `docs/TODO.md` #14／#15。
 - `/api/ai-providers` 仍會把 `.env` 佔位字串視為已設定。
-- 「重置設定」未清 `useAiTranscription` / `whisperProvider` / `whisperApiKey`；切換歷史結果時 `SlideViewer` 的 `currentSlide` 不會重置。
-- `VideoInput.js` 取得 Ollama 模型清單仍硬寫 `http://localhost:8000`。
+- 「重置設定」已補清 Whisper 三欄（`useAiTranscription`／`whisperProvider`／`whisperApiKey`）；切換歷史結果時 `SlideViewer` 會透過 `slideViewerKey()` 重新掛載，`currentSlide` 回到第 1 張。
+- `VideoInput.js` 已改用 `getOllamaModelsUrl()`（跟隨 `REACT_APP_API_URL`），不再硬寫 `http://localhost:8000`。
 - UI 自動選取 Ollama 第一個模型時，請求可能送 `ai_model:null`；後端會用 `OLLAMA_DEFAULT_MODEL`，若不同會出現顯示與實際模型不一致。
 - OpenAI Responses API 需 `openai>=2.37.0`（本專案目前 2.37.0）。
 - 舊版扁平 frame 檔仍保留；新結果使用 `{video_id}/{quality}/`。清除快取會同時處理兩種格式。
@@ -237,5 +237,13 @@ uv run pytest -q
 ```
 
 - 測試位於 `backend/tests/`，全部離線：provider 以 monkeypatch 打樁，不需金鑰、不連網。
-- 已涵蓋：批次重試、額度用盡中止、數量不符視為失敗、`partial` 標記與 metadata 失效、快取不把 partial 當命中。
-- 影像層（截圖、下載、UI 導航）仍需手動透過瀏覽器驗證。
+- 已涵蓋：批次重試、額度用盡中止、數量不符視為失敗、`partial` 標記與 metadata 失效、快取不把 partial 當命中、語言正規化、Whisper 沿用與命名。
+- 前端測試（jest，隨 react-scripts）：
+
+```bash
+cd frontend
+CI=true npx react-scripts test --watchAll=false
+```
+
+- 目前涵蓋：`slideViewerKey()`、`getDefaultSettings()` 的 Whisper 欄位、Ollama 模型清單 URL。
+- 影像層（截圖、下載、UI 導航）與元件互動仍需用瀏覽器（playwright-cli）實測。
