@@ -289,6 +289,42 @@ def find_legacy_whisper_transcript(video_id: str):
     return sorted(candidates, key=lambda item: item[1].name)[0]
 
 
+def find_reusable_whisper_transcript(video_id: str, provider: str):
+    """沿用既有的 Whisper 字幕。
+
+    優先採用有 `.whisper.json` sidecar 標記、且 provider 相符的檔案；沒有標記
+    才退回舊命名（語言名稱）偵測。代碼形式又沒有標記的檔案可能來自 YouTube，
+    不沿用。
+
+    Returns:
+        `(normalized_language, Path)` 或 `None`。
+    """
+    for marker in sorted(SUBTITLE_DIR.glob(f"{video_id}.*.whisper.json")):
+        parts = marker.name.split(".")
+        if len(parts) != 4:
+            continue
+        language = normalize_language(parts[1])
+        if language == "auto":
+            continue
+        srt_path = SUBTITLE_DIR / f"{video_id}.{parts[1]}.srt"
+        if not srt_path.exists():
+            continue
+        try:
+            marker_data = json.loads(marker.read_text(encoding="utf-8"))
+        except Exception as e:
+            print(f"[Whisper] Failed to read transcript marker {marker.name}: {e}")
+            continue
+        if marker_data.get("provider") != provider:
+            print(
+                f"[Whisper] Transcript marker provider {marker_data.get('provider')!r} "
+                f"!= requested {provider!r}; re-transcribing"
+            )
+            continue
+        return language, srt_path
+
+    return find_legacy_whisper_transcript(video_id)
+
+
 def should_serve_full_cache(cached, request: ProcessVideoRequest, signature: dict) -> bool:
     """完整快取命中的唯一判斷點（簽名、partial、舊結果、強制重翻）。"""
     if not cached or request.force_retranslate:
@@ -863,9 +899,9 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
         if request.use_ai_transcription:
             provider = request.whisper_provider.value if request.whisper_provider else "openai"
             try:
-                legacy_transcript = find_legacy_whisper_transcript(video_id)
-                if legacy_transcript is not None:
-                    primary_lang, transcript_path = legacy_transcript
+                reusable_transcript = find_reusable_whisper_transcript(video_id, provider)
+                if reusable_transcript is not None:
+                    primary_lang, transcript_path = reusable_transcript
                     subtitle_path = str(transcript_path)
                     subtitles = {primary_lang: subtitle_path}
                     log_job_progress(
@@ -1466,6 +1502,7 @@ async def delete_video(video_id: str):
         if subtitles_dir.exists():
             subtitle_files = list(subtitles_dir.glob(f"{video_id}*.srt"))
             subtitle_files += list(subtitles_dir.glob(f"{video_id}*.translated.meta.json"))
+            subtitle_files += list(subtitles_dir.glob(f"{video_id}*.whisper.json"))
             for subtitle_file in subtitle_files:
                 subtitle_file.unlink()
                 deleted_items["subtitles"] += 1

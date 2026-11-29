@@ -2,8 +2,10 @@
 Whisper audio transcription service
 Supports OpenAI (whisper-1) and Groq (whisper-large-v3-turbo)
 """
+import json
 import os
 import subprocess
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, Optional
 from openai import OpenAI
@@ -215,6 +217,7 @@ class AudioTranscriptionService:
         if detected_lang != raw_lang:
             print(f"[Whisper] Language normalized: {raw_lang!r} -> {detected_lang!r}")
         srt_path = self.save_transcription_as_srt(transcription, video_id, detected_lang)
+        self._write_whisper_marker(video_id, detected_lang, provider, raw_lang)
 
         try:
             os.remove(audio_path)
@@ -227,6 +230,36 @@ class AudioTranscriptionService:
             'duration': transcription['duration'],
             'segments_count': len(transcription['segments'])
         }
+
+    def _write_whisper_marker(
+        self,
+        video_id: str,
+        language: str,
+        provider: str,
+        raw_language: Optional[str] = None,
+    ) -> None:
+        """寫 sidecar 標記，證明 `{video}.{lang}.srt` 來自 Whisper 而非 YouTube。
+
+        沒有這個標記時，代碼形式的檔名（`.zh.srt`、`.zh-Hant.srt`）無法區分
+        來源，只能每次重新轉錄；有標記才能安全沿用。
+        """
+        marker_path = self.subtitle_dir / f"{video_id}.{language}.whisper.json"
+        try:
+            marker_path.write_text(
+                json.dumps(
+                    {
+                        "provider": provider,
+                        "language": language,
+                        "raw_language": raw_language,
+                        "created_at": datetime.utcnow().isoformat() + "Z",
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+        except Exception as e:
+            print(f"[Whisper] Failed to write transcript marker: {e}")
 
     def cleanup_audio(self, video_id: str):
         """Clean up audio files"""
