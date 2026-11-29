@@ -25,7 +25,12 @@
 | `a246ac0` | `fix/frame-stale-cleanup` | 完整重跑時清除同畫質殘留 frame |
 | `970f483` | `fix/history-delete-consistency` | 單筆刪除同步清除同影片本地歷史 |
 
-目前 `main` HEAD：`791a657`（PR #4 merge）。PR #1–#4 已合併；上述分支保留未刪。
+目前 `main` HEAD：`c8e8c3e`（2026-11-29 文件補齊 commit；前一個程式碼 merge 為 `791a657`，PR #4）。PR #1–#4 已合併。
+
+分支現況（2026-11-29 以 `git ls-remote --heads origin` 核對）：
+
+- 本地與 `origin` 都存在且同步：`feat/openai-responses-gpt6`、`feat/layered-cache`、`fix/frame-stale-cleanup`、`fix/history-delete-consistency`。
+- `fix/youtube-quality-and-nav` **只存在本地**，`origin` 上沒有這個分支。它的兩個 commit `d88f2b6`、`729a925` 是 PR #1（head 為 `feat/openai-responses-gpt6`）的祖先，已進入 `main`，內容沒有遺失；保留或刪除這個本地分支都不影響 `main`。
 
 `feat/openai-responses-gpt6` 包含前兩個 commit 作為祖先；`feat/layered-cache` 從合併後的 `main` 切出。
 本紀錄與 `CHANGELOG.md` 的文件修正見 `git log`。
