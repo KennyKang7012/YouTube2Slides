@@ -19,6 +19,10 @@
 - devDependencies：`@testing-library/react`、`jest-dom`、`user-event`、`dom`；`src/setupTests.js` 補 jest-dom 與 `Element.scrollTo` stub。
 - `api.js` 匯出 `API_BASE_URL` 與 `getOllamaModelsUrl()`。
 
+### Changed
+
+- Production build 已驗證：`npm run build` 20 秒、938 KB，產物可正常載入並呼叫 API（新 origin 下同步到 5 筆歷史）。仍有 3 個 eslint 未使用變數警告，`CI=true npm run build` 會失敗，列為 `docs/TODO.md` #18。
+
 ### Fixed
 
 - 影格寬度改依畫質輸出（360→640、480→854、720→1280、1080→1920），1080p 不再被壓到 1280 寬；來源較窄時不放大。1080p 的 storage 約為 1.82 倍（503 張實測 1.21 GB → 2.21 GB，量測見 `docs/TODO.md` #4）。
@@ -58,6 +62,7 @@
 | `89e0a2f` | `test/frontend-component-tests` | 加入 RTL 元件測試 5 項（重置設定、取消確認、Ollama URL、頁碼重置） |
 | `907c1c5` | `fix/frame-width-by-quality` | 影格寬度依畫質輸出、1080p 真正 1920 寬、附 storage 量測 |
 | `b5c1012` | `feat/frame-quality-env` | `FRAME_JPEG_QUALITY` 環境變數、`frame_compression_settings()` seam、新增 14 項測試 |
+| `4c68df8` | `chore/production-build-verification` | Production build 驗證（20 秒、938 KB）、產物 smoke test、新增 #18 lint 待辦 |
 
 ## [2026-11-29]
 

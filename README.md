@@ -198,6 +198,17 @@ npm install                # 首次執行
 npm start                  # http://localhost:3000
 ```
 
+### 生產建置
+
+```bash
+cd frontend
+npm run build              # 產物在 frontend/build（已 gitignore），需用靜態伺服器提供
+# 例：cd build && python -m http.server 3001
+```
+
+- 實測 20 秒、938 KB。`REACT_APP_API_URL` 會在**建置時**烘進 bundle，換後端要重新 build。
+- 目前有 3 個 eslint 未使用變數警告，不影響產物；但 `CI=true npm run build` 會把警告視為錯誤而失敗（`docs/TODO.md` #18）。
+
 ### 驗證
 
 ```bash
