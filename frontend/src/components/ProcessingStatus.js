@@ -1,39 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import './ProcessingStatus.css';
 import { getJobStatus } from '../api/api';
-
-const formatTimestamp = (timestamp) => {
-  if (!timestamp) return '';
-  try {
-    const date = new Date(timestamp);
-    return date.toLocaleTimeString('zh-TW', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-  } catch (err) {
-    return timestamp;
-  }
-};
-
-// 定義處理步驟（無圖示）
-const PROCESSING_STEPS = [
-  { key: 'queued', label: '等待中' },
-  { key: 'prepare', label: '準備中' },
-  { key: 'metadata', label: '擷取資訊' },
-  { key: 'download_video', label: '下載影片' },
-  { key: 'fetch_subtitles', label: '獲取字幕' },
-  { key: 'ai_transcription', label: 'AI字幕' },
-  { key: 'subtitle_optimize', label: '優化字幕' },
-  { key: 'subtitle_parse', label: '解析字幕' },
-  { key: 'keyframe_selection', label: '選擇關鍵幀' },
-  { key: 'translate', label: '翻譯字幕' },
-  { key: 'frame_capture', label: '擷取影格' },
-  { key: 'frame_optimize', label: '壓縮影格' },
-  { key: 'ai_outline', label: 'AI大綱' },
-  { key: 'finalize', label: '整理結果' },
-  { key: 'complete', label: '完成' },
-];
 
 function ProcessingStatus({ jobId }) {
   const [status, setStatus] = useState({
@@ -146,16 +113,8 @@ function ProcessingStatus({ jobId }) {
     };
   }, [jobId]);
 
-  // 獲取當前步驟信息
-  const getCurrentStepInfo = () => {
-    if (!status.currentStep) return null;
-    const step = PROCESSING_STEPS.find(s => s.key === status.currentStep);
-    return step ? step.label : status.currentStep;
-  };
-
   const isComplete = status.status === 'completed';
   const isFailed = status.status === 'failed';
-  const currentStepLabel = getCurrentStepInfo();
 
   return (
     <div className="processing-status">
