@@ -307,6 +307,13 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 - README 補：成功回應範例、錯誤行為表（429 額度、語言不支援 → 400 且 `detail` 帶原始錯誤）、語言參數規則（`source_lang` 可填名稱，中文 `zh`→`zh-CN`；`target_lang` 需支援代碼）、此端點不經 AI provider／不重試／共用 Google 額度。
 - 實跑驗證：`en → zh-TW` 被 Google 限流 → 400；`en → xx-nope` → 400（`No support for the provided language`）；`source_lang: "Chinese"` 的錯誤為 429 而非語言錯誤，證明映射生效。成功案例因當下 IP 額度無法驗證，已在文件註明。
 
+### 4.22 翻譯重試參數可配置（`feat/translation-retry-config`，2026-11-30）
+
+- `translation_outcome.py` 新增 `resolve_max_attempts()`（`TRANSLATION_MAX_ATTEMPTS`，1–10，預設 3）與 `resolve_retry_backoff()`（`TRANSLATION_RETRY_BACKOFF`，逗號分隔秒數，每個 0–60，預設 `1,2`）。
+- `run_with_retries()` 未指定參數時讀環境變數，AI 與 Google 兩條翻譯路徑共用；永久性錯誤（429／401／403）仍不重試。
+- 新增 27 項測試（合法／非法／邊界、實際重試次數與 sleep 序列），後端全套 **138 passed**。
+- 限制：暫時性錯誤難以穩定重現，驗證以單元測試為主；`.env` 於啟動時載入，改值需重啟後端。
+
 ## 5. 驗收證據
 
 | 驗收項目 | 結果 |
@@ -387,6 +394,7 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 | CI build（警告視為錯誤） | `CI=true npm run build` 成功（6 秒，無警告） |
 | 前端測試 | 17 passed（新增 ProcessingStatus 3 項） |
 | `/api/translate` 錯誤行為 | 實跑 3 種輸入：429 → 400、語言不支援 → 400、`Chinese` 來源錯誤為 429（映射生效） |
+| 重試參數 | 27 項測試：合法／非法值、`0`／`11`／`61` 邊界、`run_with_retries` 實際次數與 sleep 序列；後端 138 passed |
 
 ## 6. 測試影片與結果
 
