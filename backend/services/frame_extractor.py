@@ -3,6 +3,8 @@ Video frame extraction service using ffmpeg
 """
 import ffmpeg
 import os
+import re
+import shutil
 from typing import List, Dict, Tuple
 from pathlib import Path
 from PIL import Image
@@ -82,12 +84,16 @@ class FrameExtractor:
             "1080": 1080
         }
         height = resolution_map.get(resolution, 720)
+        safe_video_id = self._safe_component(video_id, "video_id")
+        safe_quality = self._safe_component(resolution, "quality")
+        output_dir = self.output_dir / safe_video_id / safe_quality
+        output_dir.mkdir(parents=True, exist_ok=True)
         total_frames = len(timestamps)
 
         for i, timestamp in enumerate(timestamps):
             try:
-                output_filename = f"{video_id}_frame_{i+1:04d}_{timestamp:.2f}s.jpg"
-                output_path = self.output_dir / output_filename
+                output_filename = f"frame_{i+1:04d}_{timestamp:.2f}s.jpg"
+                output_path = output_dir / output_filename
 
                 (
                     ffmpeg
@@ -268,18 +274,41 @@ class FrameExtractor:
 
         return output_path
 
+    @staticmethod
+    def _safe_component(value: str, label: str) -> str:
+        value = str(value or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", value):
+            raise ValueError(f"Invalid {label}: {value!r}")
+        return value
+
     def cleanup_frames(self, video_id: str):
         """
-        Delete all frames for a specific video
+        Delete all frames for a specific video, including legacy flat files.
         """
-        pattern = f"{video_id}_frame_*.jpg"
+        safe_video_id = self._safe_component(video_id, "video_id")
         deleted_count = 0
 
-        for frame_file in self.output_dir.glob(pattern):
+        video_dir = self.output_dir / safe_video_id
+        if video_dir.exists():
             try:
-                frame_file.unlink()
-                deleted_count += 1
+                deleted_count += sum(1 for _ in video_dir.rglob("*.jpg"))
+                shutil.rmtree(video_dir)
             except Exception as e:
-                print(f"Warning: Failed to delete {frame_file}: {e}")
+                print(f"Warning: Failed to delete {video_dir}: {e}")
+
+        # Legacy flat layouts:
+        #   {video_id}_frame_*.jpg
+        #   {video_id}_{quality}_frame_*.jpg
+        patterns = [
+            f"{safe_video_id}_frame_*.jpg",
+            f"{safe_video_id}_*_frame_*.jpg",
+        ]
+        for pattern in patterns:
+            for frame_file in self.output_dir.glob(pattern):
+                try:
+                    frame_file.unlink()
+                    deleted_count += 1
+                except Exception as e:
+                    print(f"Warning: Failed to delete {frame_file}: {e}")
 
         return deleted_count

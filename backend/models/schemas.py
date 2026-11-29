@@ -93,6 +93,7 @@ class ProcessVideoRequest(BaseModel):
     use_ai_transcription: bool = Field(default=False, description="Use Whisper for audio transcription")
     whisper_provider: Optional[WhisperProvider] = Field(default=WhisperProvider.OPENAI, description="Whisper provider")
     whisper_api_key: Optional[str] = Field(default=None, description="API key for Whisper provider")
+    force_retranslate: bool = Field(default=False, description="Ignore result/translation caches and rerun translation/outline")
 
 
 class SubtitleSegment(BaseModel):
@@ -125,6 +126,7 @@ class ProcessVideoResponse(BaseModel):
     ai_outline: Optional[str] = None
     translated_subtitle: Optional[str] = None
     ai_provider: Optional[str] = None
+    cache: Optional[Dict] = None
 
 
 class TranslateRequest(BaseModel):
