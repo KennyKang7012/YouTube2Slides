@@ -7,6 +7,8 @@ import requests
 from typing import List, Dict, Optional
 from enum import Enum
 
+from services.ollama_config import filter_models, resolve_model
+
 
 class AIProvider(str, Enum):
     """Supported AI providers"""
@@ -239,10 +241,9 @@ class AIOutlineService:
         model: Optional[str] = None,
         api_key: Optional[str] = None
     ) -> Dict:
-        """Generate outline using Ollama (local LLM)"""
+        """Generate outline using Ollama (local daemon, optionally :cloud models)"""
+        model_name = resolve_model(model)
         try:
-            model_name = model or "llama3.2"
-
             prompt = self._prepare_prompt(video_title, video_description, subtitles)
 
             # Ollama API endpoint
@@ -279,7 +280,7 @@ class AIOutlineService:
             raise Exception(f"Ollama API error: {str(e)}")
 
     def get_ollama_models(self) -> List[Dict[str, str]]:
-        """Get list of available Ollama models"""
+        """Get generation-capable Ollama models allowed by the current policy."""
         try:
             url = f"{self.ollama_base_url}/api/tags"
             response = requests.get(url, timeout=5)
@@ -296,7 +297,7 @@ class AIOutlineService:
                         "modified_at": model_info.get("modified_at", "")
                     })
 
-            return models
+            return filter_models(models)
 
         except requests.exceptions.ConnectionError:
             return []
@@ -314,12 +315,8 @@ class AIOutlineService:
         if self.gemini_api_key:
             providers.append("gemini")
 
-        # Check if Ollama is available
-        try:
-            response = requests.get(f"{self.ollama_base_url}/api/tags", timeout=2)
-            if response.status_code == 200:
-                providers.append("ollama")
-        except:
-            pass
+        # Ollama is available only when at least one allowed model exists
+        if self.get_ollama_models():
+            providers.append("ollama")
 
         return providers

@@ -52,13 +52,13 @@ function VideoInput({ onSubmit }) {
       const data = await response.json();
       if (data.models && data.models.length > 0) {
         setOllamaModels(data.models);
-        // Set first model as default if no model is selected
-        if (!aiModel || aiModel === 'gpt-4o-mini' || aiModel === 'claude-sonnet-4-5-20250929') {
-          setAiModel(data.models[0].name);
-        }
+        // Keep the saved model only if the server still offers it
+        const names = data.models.map((model) => model.name);
+        setAiModel((current) => (names.includes(current) ? current : names[0]));
       } else {
         setOllamaModels([]);
-        alert('未檢測到 Ollama 模型。請確認 Ollama 已安裝並運行。');
+        setAiModel('');
+        alert('未檢測到可用的 Ollama 模型。請確認模型已安裝，或檢查 OLLAMA_CLOUD_ONLY 設定。');
       }
     } catch (error) {
       console.error('Failed to load Ollama models:', error);
@@ -121,8 +121,8 @@ function VideoInput({ onSubmit }) {
     } else if (provider === 'gemini') {
       setAiModel('models/gemini-2.5-flash');
     } else if (provider === 'ollama') {
-      // Will be set when models are loaded
-      setAiModel('llama3.2');
+      // Set after /api/ollama/models returns the currently allowed models
+      setAiModel('');
     }
   };
 

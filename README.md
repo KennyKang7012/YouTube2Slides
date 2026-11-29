@@ -32,7 +32,7 @@
 
 ## API Key 設定
 
-AI 功能需要在 `backend/.env` 設定對應的 API Key（參考 `backend/.env.example`）：
+AI 功能需要在 `backend/.env` 設定對應的 API Key（Ollama 除外，模型走本機 daemon；參考 `backend/.env.example`）：
 
 | 環境變數 | 用途 |
 |---------|------|
@@ -40,8 +40,13 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（參考 `backend/.env
 | `ANTHROPIC_API_KEY` | AI 翻譯/大綱（Claude） |
 | `GEMINI_API_KEY` | AI 翻譯/大綱（Gemini） |
 | `GROQ_API_KEY` | Whisper 語音辨識（Groq，速度更快） |
+| `OLLAMA_BASE_URL` | Ollama daemon 位址（`:cloud` 模型也經由本機 daemon，預設 `http://localhost:11434`） |
+| `OLLAMA_CLOUD_ONLY` | 設為 `true` 時只列出/允許雲端模型（tag 含 `cloud`，如 `:cloud`、`:31b-cloud`）；embedding 模型一律排除 |
+| `OLLAMA_DEFAULT_MODEL` | API 未指定 `ai_model` 時的預設模型，例如 `deepseek-v4.1-flash:cloud` |
 
 > API Key 也可以在 UI 上直接輸入，優先於環境變數。若伺服器已設定環境變數，UI 欄位可留空。
+> Ollama 模型由 UI 或 API 的 `ai_model` 決定，`OLLAMA_DEFAULT_MODEL` 只作為未指定時的後備。
+> Ollama Cloud 模型需先在該機器完成 `ollama signin`，且模型需存在於 `ollama list`；UI 只會列出符合 `OLLAMA_CLOUD_ONLY` 的模型。
 
 ## 🚀 快速啟動說明
 

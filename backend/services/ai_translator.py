@@ -6,6 +6,7 @@ import os
 import requests
 from typing import List, Dict, Optional
 from services.ai_outline import AIProvider
+from services.ollama_config import resolve_model
 
 
 class AITranslationService:
@@ -201,6 +202,11 @@ Output ({len(texts)} translations):"""
         """
         if not texts:
             return []
+
+        # Resolve Ollama model before batching so configuration errors are not
+        # swallowed by the per-batch fallback below.
+        if provider == AIProvider.OLLAMA:
+            resolve_model(model)
 
         all_translations = []
         remaining_texts = texts[:]
@@ -478,8 +484,8 @@ Output ({len(texts)} translations):"""
         model: Optional[str] = None,
         api_key: Optional[str] = None
     ) -> List[str]:
-        """Translate using Ollama"""
-        model_name = model or "llama3.2"
+        """Translate using Ollama (local daemon, optionally :cloud models)"""
+        model_name = resolve_model(model)
         prompt = self._get_translation_prompt(source_lang, target_lang, texts)
 
         # Calculate required output tokens (estimate: 3x input for Chinese)

@@ -46,6 +46,9 @@ OPENAI_API_KEY=...       # AI 翻譯/大綱（OpenAI）、Whisper 語音辨識
 ANTHROPIC_API_KEY=...    # AI 翻譯/大綱（Claude）
 GEMINI_API_KEY=...       # AI 翻譯/大綱（Gemini）
 GROQ_API_KEY=...         # Whisper 語音辨識（Groq，更快速）
+OLLAMA_BASE_URL=...      # Ollama daemon（:cloud 也走這裡，預設 http://localhost:11434）
+OLLAMA_CLOUD_ONLY=true   # 只允許雲端模型（tag 含 cloud）；embedding 一律排除
+OLLAMA_DEFAULT_MODEL=... # API 未指定 ai_model 時的預設（UI 會送自己的選擇）
 ```
 
 **前端**: 若後端不在預設 `http://localhost:8000`，可設定 `REACT_APP_API_URL` 環境變數（`frontend/src/api/api.js`）。
