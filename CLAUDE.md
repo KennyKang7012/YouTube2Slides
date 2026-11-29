@@ -42,7 +42,9 @@ npm start
 
 **後端** (`backend/.env`，參考 `backend/.env.example`):
 ```
-OPENAI_API_KEY=...       # AI 翻譯/大綱（OpenAI）、Whisper 語音辨識
+OPENAI_API_KEY=...       # AI 翻譯/大綱（OpenAI Responses API）、Whisper 語音辨識
+OPENAI_DEFAULT_MODEL=... # 模型留空時的預設（gpt-6-sol）
+OPENAI_REASONING_EFFORT=medium  # none/low/medium/high/xhigh/max
 ANTHROPIC_API_KEY=...    # AI 翻譯/大綱（Claude）
 GEMINI_API_KEY=...       # AI 翻譯/大綱（Gemini）
 GROQ_API_KEY=...         # Whisper 語音辨識（Groq，更快速）
@@ -87,7 +89,8 @@ OLLAMA_DEFAULT_MODEL=... # API 未指定 ai_model 時的預設（UI 會送自己
 
 **重要邏輯**:
 - **Job 狀態儲存在記憶體** (`jobs: Dict`): 後端重啟後 job 狀態消失，但結果已持久化至 `storage/results/{video_id}.json`
-- **AI 翻譯觸發條件** (`app.py:456`): 需要 `request.generate_outline and request.ai_provider` 同時為真；否則使用 Google Translate
+- **AI 翻譯觸發條件** (`app.py:504`): 需要 `request.generate_outline and request.ai_provider` 同時為真；否則使用 Google Translate
+- **OpenAI 使用 Responses API**：`client.responses.create()`、預設模型 `gpt-6-sol`、`reasoning_effort` 支援 `none/low/medium/high/xhigh/max`（預設 `medium`）；舊模型（gpt-4o 等）不送 reasoning 參數
 - **AI 翻譯失敗時自動降級**至 Google Translate（見 `app.py` exception handler）
 
 ### 前端架構 (React)

@@ -8,7 +8,8 @@ function VideoInput({ onSubmit }) {
   const [translateTo, setTranslateTo] = useState('');
   const [generateOutline, setGenerateOutline] = useState(false);
   const [aiProvider, setAiProvider] = useState('openai');
-  const [aiModel, setAiModel] = useState('gpt-4o-mini');
+  const [aiModel, setAiModel] = useState('gpt-6-sol');
+  const [reasoningEffort, setReasoningEffort] = useState('medium');
   const [apiKey, setApiKey] = useState('');
   const [screenshotPosition, setScreenshotPosition] = useState('middle');
   const [screenshotOffset, setScreenshotOffset] = useState(0);
@@ -30,6 +31,7 @@ function VideoInput({ onSubmit }) {
       if (savedSettings.generateOutline !== undefined) setGenerateOutline(savedSettings.generateOutline);
       if (savedSettings.aiProvider) setAiProvider(savedSettings.aiProvider);
       if (savedSettings.aiModel) setAiModel(savedSettings.aiModel);
+      if (savedSettings.reasoningEffort) setReasoningEffort(savedSettings.reasoningEffort);
       if (savedSettings.apiKey) setApiKey(savedSettings.apiKey);
       if (savedSettings.useAiTranscription !== undefined) setUseAiTranscription(savedSettings.useAiTranscription);
       if (savedSettings.whisperProvider) setWhisperProvider(savedSettings.whisperProvider);
@@ -86,6 +88,7 @@ function VideoInput({ onSubmit }) {
       generateOutline,
       aiProvider,
       aiModel,
+      reasoningEffort,
       apiKey,
       useAiTranscription,
       whisperProvider,
@@ -102,7 +105,8 @@ function VideoInput({ onSubmit }) {
       screenshot_offset: parseFloat(screenshotOffset),
       generate_outline: generateOutline,
       ai_provider: generateOutline ? aiProvider : null,
-      ai_model: generateOutline ? aiModel : null,
+      ai_model: generateOutline ? (aiModel || null) : null,
+      reasoning_effort: generateOutline && aiProvider === 'openai' && (!aiModel || aiModel.startsWith('gpt-6')) && reasoningEffort ? reasoningEffort : null,
       api_key: generateOutline ? apiKey : null,
       use_ai_transcription: useAiTranscription,
       whisper_provider: useAiTranscription ? whisperProvider : null,
@@ -115,7 +119,8 @@ function VideoInput({ onSubmit }) {
     setAiProvider(provider);
     // Set default model based on provider
     if (provider === 'openai') {
-      setAiModel('gpt-4o-mini');
+      setAiModel('gpt-6-sol');
+      setReasoningEffort('medium');
     } else if (provider === 'claude') {
       setAiModel('claude-sonnet-4-5-20250929');
     } else if (provider === 'gemini') {
@@ -130,8 +135,9 @@ function VideoInput({ onSubmit }) {
     switch (aiProvider) {
       case 'openai':
         return [
-          { value: 'gpt-4o', label: 'GPT-4o (Latest)' },
-          { value: 'gpt-4o-mini', label: 'GPT-4o Mini (Recommended)' },
+          { value: 'gpt-6-sol', label: 'GPT-6 Sol (Latest, Responses API)' },
+          { value: 'gpt-4o', label: 'GPT-4o (Legacy)' },
+          { value: 'gpt-4o-mini', label: 'GPT-4o Mini (Legacy)' },
           { value: 'gpt-4-turbo', label: 'GPT-4 Turbo' },
           { value: 'gpt-4', label: 'GPT-4' },
           { value: 'gpt-3.5-turbo', label: 'GPT-3.5 Turbo (Fastest)' }
@@ -173,6 +179,7 @@ function VideoInput({ onSubmit }) {
       setGenerateOutline(defaults.generateOutline);
       setAiProvider(defaults.aiProvider);
       setAiModel(defaults.aiModel);
+      setReasoningEffort(defaults.reasoningEffort || 'medium');
       setApiKey(defaults.apiKey);
       localStorage.removeItem('videoConverterSettings');
       alert('✅ 設定已重置為預設值');
@@ -331,25 +338,45 @@ function VideoInput({ onSubmit }) {
 
             <div className="form-group">
               <label>AI 模型</label>
-              <select
-                value={aiModel}
-                onChange={(e) => setAiModel(e.target.value)}
-                disabled={aiProvider === 'ollama' && loadingOllamaModels}
-              >
-                {loadingOllamaModels ? (
-                  <option>載入中...</option>
-                ) : getModelOptions().length > 0 ? (
-                  getModelOptions().map(model => (
-                    <option key={model.value} value={model.value}>
-                      {model.label}
-                    </option>
-                  ))
-                ) : aiProvider === 'ollama' ? (
-                  <option>未檢測到模型</option>
-                ) : (
-                  <option>請選擇提供商</option>
-                )}
-              </select>
+              {aiProvider === 'openai' ? (
+                <>
+                  <input
+                    type="text"
+                    value={aiModel}
+                    onChange={(e) => setAiModel(e.target.value)}
+                    placeholder="gpt-6-sol（預設）"
+                    list="openai-model-options"
+                  />
+                  <datalist id="openai-model-options">
+                    {getModelOptions().map(model => (
+                      <option key={model.value} value={model.value}>{model.label}</option>
+                    ))}
+                  </datalist>
+                  <small className="help-text">
+                    可自行輸入模型 ID；留空使用 OPENAI_DEFAULT_MODEL（gpt-6-sol）
+                  </small>
+                </>
+              ) : (
+                <select
+                  value={aiModel}
+                  onChange={(e) => setAiModel(e.target.value)}
+                  disabled={aiProvider === 'ollama' && loadingOllamaModels}
+                >
+                  {loadingOllamaModels ? (
+                    <option>載入中...</option>
+                  ) : getModelOptions().length > 0 ? (
+                    getModelOptions().map(model => (
+                      <option key={model.value} value={model.value}>
+                        {model.label}
+                      </option>
+                    ))
+                  ) : aiProvider === 'ollama' ? (
+                    <option>未檢測到模型</option>
+                  ) : (
+                    <option>請選擇提供商</option>
+                  )}
+                </select>
+              )}
               {aiProvider === 'ollama' && ollamaModels.length > 0 && (
                 <small className="help-text">
                   ✓ 已檢測到 {ollamaModels.length} 個本機模型
@@ -361,6 +388,27 @@ function VideoInput({ onSubmit }) {
                 </small>
               )}
             </div>
+
+            {aiProvider === 'openai' && (!aiModel || aiModel.startsWith('gpt-6')) && (
+              <div className="form-group">
+                <label>思考強度</label>
+                <select
+                  value={reasoningEffort}
+                  onChange={(e) => setReasoningEffort(e.target.value)}
+                >
+                  <option value="">預設（medium）</option>
+                  <option value="none">none（不推理）</option>
+                  <option value="low">low（低）</option>
+                  <option value="medium">medium（中，預設）</option>
+                  <option value="high">high（高）</option>
+                  <option value="xhigh">xhigh（更高）</option>
+                  <option value="max">max（最大）</option>
+                </select>
+                <small className="help-text">
+                  留空使用 OPENAI_REASONING_EFFORT；gpt-6-sol 支援 none / low / medium / high / xhigh / max
+                </small>
+              </div>
+            )}
 
             {aiProvider !== 'ollama' && (
               <div className="form-group">

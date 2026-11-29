@@ -7,6 +7,7 @@ import requests
 from typing import List, Dict, Optional
 from services.ai_outline import AIProvider
 from services.ollama_config import resolve_model
+from services.openai_config import default_openai_model, normalize_reasoning_effort
 
 
 class AITranslationService:
@@ -182,7 +183,8 @@ Output ({len(texts)} translations):"""
         model: Optional[str] = None,
         api_key: Optional[str] = None,
         batch_size: int = None,
-        use_dynamic_batching: bool = True
+        use_dynamic_batching: bool = True,
+        reasoning_effort: Optional[str] = None
     ) -> List[str]:
         """
         Translate a batch of texts using AI
@@ -207,6 +209,8 @@ Output ({len(texts)} translations):"""
         # swallowed by the per-batch fallback below.
         if provider == AIProvider.OLLAMA:
             resolve_model(model)
+        elif provider == AIProvider.OPENAI:
+            normalize_reasoning_effort(reasoning_effort)
 
         all_translations = []
         remaining_texts = texts[:]
@@ -247,7 +251,7 @@ Output ({len(texts)} translations):"""
             try:
                 if provider == AIProvider.OPENAI:
                     translated_batch = self._translate_with_openai(
-                        batch, source_lang, target_lang, model, api_key
+                        batch, source_lang, target_lang, model, api_key, reasoning_effort
                     )
                 elif provider == AIProvider.CLAUDE:
                     translated_batch = self._translate_with_claude(
@@ -366,9 +370,10 @@ Output ({len(texts)} translations):"""
         source_lang: str,
         target_lang: str,
         model: Optional[str] = None,
-        api_key: Optional[str] = None
+        api_key: Optional[str] = None,
+        reasoning_effort: Optional[str] = None
     ) -> List[str]:
-        """Translate using OpenAI"""
+        """Translate using the OpenAI Responses API (gpt-6-sol)."""
         from openai import OpenAI
 
         used_api_key = api_key or self.openai_api_key
@@ -376,21 +381,25 @@ Output ({len(texts)} translations):"""
             raise ValueError("OPENAI_API_KEY not configured")
 
         client = OpenAI(api_key=used_api_key)
-        model_name = model or "gpt-4o-mini"
+        model_name = model or default_openai_model()
 
         prompt = self._get_translation_prompt(source_lang, target_lang, texts)
 
-        response = client.chat.completions.create(
-            model=model_name,
-            messages=[
-                {"role": "system", "content": "You are a professional translator specializing in subtitle translation."},
-                {"role": "user", "content": prompt}
-            ],
-            temperature=0.3,
-            max_tokens=4000
-        )
+        kwargs = {
+            "model": model_name,
+            "instructions": "You are a professional translator specializing in subtitle translation.",
+            "input": prompt,
+            "max_output_tokens": 8000,
+        }
+        if model_name.lower().startswith("gpt-6"):
+            kwargs["reasoning"] = {"effort": normalize_reasoning_effort(reasoning_effort)}
 
-        response_text = response.choices[0].message.content
+        response = client.responses.create(**kwargs)
+
+        response_text = response.output_text
+        if not response_text:
+            raise ValueError("OpenAI returned an empty translation response")
+
         translations = self._parse_translation_response(response_text, len(texts))
 
         # Fallback if parsing failed

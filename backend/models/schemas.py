@@ -57,6 +57,16 @@ class WhisperProvider(str, Enum):
     GROQ = "groq"
 
 
+class ReasoningEffort(str, Enum):
+    """OpenAI Responses API reasoning effort for gpt-6-sol."""
+    NONE = "none"
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    XHIGH = "xhigh"
+    MAX = "max"
+
+
 class ScreenshotPosition(str, Enum):
     """Screenshot position within subtitle segment"""
     START = "start"
@@ -76,6 +86,10 @@ class ProcessVideoRequest(BaseModel):
     ai_provider: Optional[AIProvider] = Field(default=None, description="AI provider for outline generation")
     ai_model: Optional[str] = Field(default=None, description="AI model to use")
     api_key: Optional[str] = Field(default=None, description="API key for AI provider")
+    reasoning_effort: Optional[ReasoningEffort] = Field(
+        default=None,
+        description="OpenAI gpt-6-sol reasoning effort: none/low/medium/high/xhigh/max",
+    )
     use_ai_transcription: bool = Field(default=False, description="Use Whisper for audio transcription")
     whisper_provider: Optional[WhisperProvider] = Field(default=WhisperProvider.OPENAI, description="Whisper provider")
     whisper_api_key: Optional[str] = Field(default=None, description="API key for Whisper provider")

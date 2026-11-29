@@ -45,6 +45,8 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（Ollama 除外，模�
 | `OLLAMA_DEFAULT_MODEL` | API 未指定 `ai_model` 時的預設模型，例如 `deepseek-v4.1-flash:cloud` |
 
 > API Key 也可以在 UI 上直接輸入，優先於環境變數。若伺服器已設定環境變數，UI 欄位可留空。
+> OpenAI 翻譯/大綱使用 **Responses API** 與 `gpt-6-sol`；思考強度可在 UI 選擇 `none / low / medium / high / xhigh / max`（預設 `medium`）。`gpt-4o` 等舊模型保留為 Legacy 選項，不會送出思考強度參數。
+> 預設值可用 `OPENAI_DEFAULT_MODEL`、`OPENAI_REASONING_EFFORT` 設定；UI 模型欄位可自由輸入，留空或無效值會回退到這兩個預設。
 > Ollama 模型由 UI 或 API 的 `ai_model` 決定，`OLLAMA_DEFAULT_MODEL` 只作為未指定時的後備。
 > Ollama Cloud 模型需先在該機器完成 `ollama signin`，且模型需存在於 `ollama list`；UI 只會列出符合 `OLLAMA_CLOUD_ONLY` 的模型。
 

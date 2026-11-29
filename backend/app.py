@@ -515,7 +515,8 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
                             target_lang=request.translate_to,
                             provider=request.ai_provider,
                             model=request.ai_model,
-                            api_key=request.api_key
+                            api_key=request.api_key,
+                            reasoning_effort=request.reasoning_effort.value if request.reasoning_effort else None
                         )
                     except Exception as e:
                         print(f"AI translation failed, falling back to Google Translate: {str(e)}")
@@ -631,7 +632,8 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
                     subtitles=subtitle_texts,
                     provider=request.ai_provider.value,
                     model=request.ai_model,
-                    api_key=request.api_key
+                    api_key=request.api_key,
+                    reasoning_effort=request.reasoning_effort.value if request.reasoning_effort else None
                 )
                 ai_outline = outline_result.get('outline')
                 ai_provider_used = outline_result.get('provider')

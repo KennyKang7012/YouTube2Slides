@@ -48,7 +48,8 @@ export const getDefaultSettings = () => {
     translateTo: '',
     generateOutline: false,
     aiProvider: 'openai',
-    aiModel: 'gpt-4o-mini',
+    aiModel: 'gpt-6-sol',
+    reasoningEffort: 'medium',
     apiKey: ''
   };
 };
