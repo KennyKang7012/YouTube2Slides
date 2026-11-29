@@ -263,6 +263,15 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 - **#7 Ollama URL 硬寫**：`api.js` 匯出 `API_BASE_URL` 與 `getOllamaModelsUrl()`，`VideoInput` 改用它。
 - 新增 9 項前端 jest 測試；`package.json` 加 `jest.transformIgnorePatterns` 讓 axios 1.x 的 ESM 可被 Babel 轉譯。
 
+### 4.17 前端元件測試（RTL，`test/frontend-component-tests`）
+
+- 新增 devDependencies：`@testing-library/react`、`@testing-library/jest-dom`、`@testing-library/user-event`、`@testing-library/dom`。
+- `frontend/src/setupTests.js`：載入 jest-dom matchers，並補 `Element.prototype.scrollTo` stub（jsdom 未實作，SlideViewer 縮圖置中會用到）。
+- 新增 5 項元件測試：
+  - `VideoInput`：重置設定清掉 Whisper 勾選／provider／金鑰；取消確認時不重置；選 Ollama 時以 `getOllamaModelsUrl()` 取得清單。
+  - `SlideViewer`：重新掛載後頁碼回到第 1 張；同一份結果重新渲染不重置。
+- 全套前端測試 14 項、後端 86 項。
+
 ## 5. 驗收證據
 
 | 驗收項目 | 結果 |
@@ -330,7 +339,7 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 | YouTube 字幕未被覆寫 | 同一支影片的 `jNQXAC9IVRw.en.srt` md5 前後皆為 `cecd400d…` |
 | 沿用優先序（真實 UI） | 720p + 無效 Groq 金鑰：`沿用既有 Whisper 字幕 (en／jNQXAC9IVRw.en.whisper.srt)`，job 完成（未呼叫 API） |
 | 全套測試 | `uv run pytest -q` → **86 passed** |
-| 前端 jest | `CI=true npx react-scripts test --watchAll=false` → 3 suites / **9 passed** |
+| 前端 jest | `CI=true npx react-scripts test --watchAll=false` → 5 suites / **14 passed** |
 | 切換結果重置頁碼（真實 UI） | mNNs 503 張停在第 11 張 → 切到 jNQ → 顯示 `1/6`，主圖 `naturalWidth > 0` |
 | 重置設定清 Whisper（真實 UI） | 勾選＋Groq＋金鑰 → 重置並確認 → 勾選為 false、`.ai-config-section` 消失；再展開為 `openai`／空金鑰 |
 | Ollama URL（真實 UI） | 選 Ollama 時請求 `http://localhost:8000/api/ollama/models`、200、5 個模型 |

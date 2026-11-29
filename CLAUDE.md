@@ -245,5 +245,6 @@ cd frontend
 CI=true npx react-scripts test --watchAll=false
 ```
 
-- 目前涵蓋：`slideViewerKey()`、`getDefaultSettings()` 的 Whisper 欄位、Ollama 模型清單 URL。
-- 影像層（截圖、下載、UI 導航）與元件互動仍需用瀏覽器（playwright-cli）實測。
+- 目前涵蓋：純函式（`slideViewerKey()`、`getDefaultSettings()`、Ollama URL）＋元件互動（RTL：重置設定、取消確認、Ollama 清單請求、頁碼重置）。
+- `src/setupTests.js` 載入 jest-dom 並補 `Element.scrollTo` stub；`package.json` 的 `jest.transformIgnorePatterns` 必須保留，否則 axios 1.x ESM 會讓測試爆掉。
+- 影像層（截圖、下載、跨頁導航）仍需用瀏覽器（playwright-cli）實測。

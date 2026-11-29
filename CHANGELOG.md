@@ -14,6 +14,8 @@
 - Whisper 轉錄 sidecar `{video}.{lang}.whisper.json`：代碼形式檔名（`.zh.srt`）也能安全沿用；`backend/tests/test_whisper_marker.py` 7 項測試。
 - Whisper 字幕改用 `{video}.{lang}.whisper.srt` 後綴（A-lite），與 YouTube 字幕並存；`backend/tests/test_whisper_srt_suffix.py` 7 項測試。
 - 前端 jest 測試 9 項：`slideViewerKey()`、`getDefaultSettings()` 的 Whisper 欄位、Ollama 模型清單 URL。
+- 前端元件測試（RTL，5 項）：重置設定清 Whisper、取消確認不重置、選 Ollama 呼叫正確 URL、重新掛載頁碼重置、同結果重新渲染不重置。
+- devDependencies：`@testing-library/react`、`jest-dom`、`user-event`、`dom`；`src/setupTests.js` 補 jest-dom 與 `Element.scrollTo` stub。
 - `api.js` 匯出 `API_BASE_URL` 與 `getOllamaModelsUrl()`。
 
 ### Fixed
@@ -51,6 +53,7 @@
 | `34da752` | `fix/whisper-transcript-reuse-marker` | Whisper sidecar 標記、代碼形式檔名可沿用、刪除同步清理、新增 7 項測試 |
 | `6729b16` | `fix/whisper-srt-suffix` | Whisper 字幕改 `.whisper.srt`（A-lite）、避免覆寫 YouTube 字幕、新增 7 項測試 |
 | `d4a2470` | `fix/frontend-slide-reset-and-ollama-url` | 切換結果重置頁碼、重置設定清 Whisper、Ollama URL 跟隨設定、新增 9 項前端測試 |
+| `89e0a2f` | `test/frontend-component-tests` | 加入 RTL 元件測試 5 項（重置設定、取消確認、Ollama URL、頁碼重置） |
 
 ## [2026-11-29]
 
