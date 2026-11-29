@@ -6,6 +6,7 @@ import SlideViewer from './components/SlideViewer';
 import Sidebar from './components/Sidebar';
 import { processVideo, getJobStatus } from './api/api';
 import { saveToHistory } from './utils/historyManager';
+import { slideViewerKey } from './utils/slideKey';
 
 function App() {
   const [jobId, setJobId] = useState(null);
@@ -113,7 +114,11 @@ function App() {
         )}
 
         {result && (
-          <SlideViewer result={result} onReset={handleReset} />
+          <SlideViewer
+            key={slideViewerKey(result)}
+            result={result}
+            onReset={handleReset}
+          />
         )}
       </main>
 

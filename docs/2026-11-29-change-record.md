@@ -256,6 +256,13 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 1. 同語言會存在兩份字幕（YouTube `.srt` 與 Whisper `.whisper.srt`）；磁碟增量 KB 級，刪除影片時一併清理，但手動整理需知道兩種命名。
 2. 翻譯檔仍不分來源：`{video}.{target}.translated.srt` 只有一份，換來源重翻會互相覆寫（既有設計，A/B 都未處理）。
 
+### 4.16 前端三項修正（`fix/frontend-slide-reset-and-ollama-url`）
+
+- **#5 切換結果不重置頁碼**：新增 `frontend/src/utils/slideKey.js`，`App.js` 以 `key={slideViewerKey(result)}` 讓 SlideViewer 重新掛載；key 由 `video_id` ＋ cache signature 組成，舊結果沒有 signature 時用 `processing_time`／`total_frames`。
+- **#6 重置設定漏清 Whisper**：`getDefaultSettings()` 補 `useAiTranscription`／`whisperProvider`／`whisperApiKey`，`handleClearSettings()` 一併重置。
+- **#7 Ollama URL 硬寫**：`api.js` 匯出 `API_BASE_URL` 與 `getOllamaModelsUrl()`，`VideoInput` 改用它。
+- 新增 9 項前端 jest 測試；`package.json` 加 `jest.transformIgnorePatterns` 讓 axios 1.x 的 ESM 可被 Babel 轉譯。
+
 ## 5. 驗收證據
 
 | 驗收項目 | 結果 |
@@ -323,6 +330,10 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 | YouTube 字幕未被覆寫 | 同一支影片的 `jNQXAC9IVRw.en.srt` md5 前後皆為 `cecd400d…` |
 | 沿用優先序（真實 UI） | 720p + 無效 Groq 金鑰：`沿用既有 Whisper 字幕 (en／jNQXAC9IVRw.en.whisper.srt)`，job 完成（未呼叫 API） |
 | 全套測試 | `uv run pytest -q` → **86 passed** |
+| 前端 jest | `CI=true npx react-scripts test --watchAll=false` → 3 suites / **9 passed** |
+| 切換結果重置頁碼（真實 UI） | mNNs 503 張停在第 11 張 → 切到 jNQ → 顯示 `1/6`，主圖 `naturalWidth > 0` |
+| 重置設定清 Whisper（真實 UI） | 勾選＋Groq＋金鑰 → 重置並確認 → 勾選為 false、`.ai-config-section` 消失；再展開為 `openai`／空金鑰 |
+| Ollama URL（真實 UI） | 選 Ollama 時請求 `http://localhost:8000/api/ollama/models`、200、5 個模型 |
 
 ## 6. 測試影片與結果
 

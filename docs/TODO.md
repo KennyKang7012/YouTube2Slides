@@ -18,9 +18,9 @@
 | ✅ | 16 | 代碼形式的 Whisper 字幕不自動沿用 | P2 |
 | ✅ | 17 | Whisper 輸出與 YouTube 字幕同名覆寫（`.en.srt`） | P1 |
 | ⬜ | 4 | `compress_frame` 固定 1280 寬上限 | P2 |
-| ⬜ | 5 | 切換歷史結果時 `currentSlide` 不重置 | P2 |
-| ⬜ | 6 | 「重置設定」漏清 Whisper 三欄 | P2 |
-| ⬜ | 7 | Ollama 模型清單硬寫 `localhost:8000` | P2 |
+| ✅ | 5 | 切換歷史結果時 `currentSlide` 不重置 | P2 |
+| ✅ | 6 | 「重置設定」漏清 Whisper 三欄 | P2 |
+| ✅ | 7 | Ollama 模型清單硬寫 `localhost:8000` | P2 |
 | ⬜ | 8 | Ollama 選模型的競態（送出舊 provider 的模型名） | P2 |
 | ⬜ | 9 | `/api/ai-providers` 把佔位字串視為已設定 | P3 |
 | ⬜ | 10 | Production build 尚未乾淨重跑 | P3 |
@@ -98,26 +98,20 @@
 - **風險**：storage 佔用與載入時間上升（503 張 1920 寬約 2.25 倍像素）；需決定是否只在 1080p 放寬。
 - **驗證**：處理後讀 `frame_*.jpg` 尺寸；比對 ZIP 內容。
 
-### 5. 切換歷史結果時 `currentSlide` 不重置 — ⬜
+### 5. 切換歷史結果時 `currentSlide` 不重置 — ✅ 完成（`d4a2470`）
 
-- **位置**：`frontend/src/components/SlideViewer.js:10`
-- **問題**：先看 503 張、再切到 6 張的結果時，`frames[currentSlide]` 可能是 `undefined`。
-- **做法**：`useEffect(() => setCurrentSlide(0), [result?.video_id, result?.cache?.signature?.quality])`，或在 `App.js` 給 `SlideViewer` 加 `key`。
-- **驗證**：playwright：開 503 張結果 → 停在後段 → 切 6 張結果 → 應顯示第 1 張。
+- **做法**：新增 `frontend/src/utils/slideKey.js`，`App.js` 以 `key={slideViewerKey(result)}` 讓 SlideViewer 在切換結果時重新掛載（key 由 video_id＋cache signature 組成，舊結果沒有 signature 時用 processing_time／frames 區分）。
+- **驗證（playwright）**：開 503 張結果停在 `11/503` → 切到 jNQ → 顯示 `1/6`，主圖載入成功（`naturalWidth > 0`）。
 
-### 6. 「重置設定」漏清 Whisper 三欄 — ⬜
+### 6. 「重置設定」漏清 Whisper 三欄 — ✅ 完成（`d4a2470`）
 
-- **位置**：`frontend/src/components/VideoInput.js:177`（`handleClearSettings`）
-- **問題**：只重設 quality／translate／provider／model／key 等，`useAiTranscription`、`whisperProvider`、`whisperApiKey` 仍保留。
-- **做法**：補三個 `setState`。
-- **驗證**：填 Whisper 金鑰 → 重置 → 檢查表單與送出 payload。
+- **做法**：`getDefaultSettings()` 補 `useAiTranscription`／`whisperProvider`／`whisperApiKey`；`handleClearSettings()` 一併重置這三欄。
+- **驗證（playwright）**：勾選 AI 字幕、Groq、填入金鑰 → 按重置並確認 dialog → 勾選變 false、`.ai-config-section` 消失；再次勾選時 provider 回到 `openai`、金鑰為空。
 
-### 7. Ollama 模型清單硬寫 `http://localhost:8000` — ⬜
+### 7. Ollama 模型清單硬寫 `http://localhost:8000` — ✅ 完成（`d4a2470`）
 
-- **位置**：`frontend/src/components/VideoInput.js:55`
-- **問題**：後端不在同主機／埠時清單載入失敗。
-- **做法**：改用 `API_BASE_URL`（`api.js` 已支援 `REACT_APP_API_URL`）。
-- **驗證**：設 `REACT_APP_API_URL` 後重啟前端，選 Ollama 能載入清單。
+- **做法**：`api.js` 匯出 `API_BASE_URL` 與 `getOllamaModelsUrl()`；`VideoInput` 改用它，跟隨 `REACT_APP_API_URL`。
+- **驗證**：jest 測試涵蓋預設值與環境變數覆寫；playwright 實測選 Ollama 時請求為 `http://localhost:8000/api/ollama/models`、200、5 個模型。
 
 ### 8. Ollama 選模型的競態 — ⬜
 

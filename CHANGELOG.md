@@ -13,6 +13,14 @@
 - `backend/tests/test_language_codes.py`、`test_whisper_transcript_reuse.py`：15 項語言正規化與舊檔沿用測試。
 - Whisper 轉錄 sidecar `{video}.{lang}.whisper.json`：代碼形式檔名（`.zh.srt`）也能安全沿用；`backend/tests/test_whisper_marker.py` 7 項測試。
 - Whisper 字幕改用 `{video}.{lang}.whisper.srt` 後綴（A-lite），與 YouTube 字幕並存；`backend/tests/test_whisper_srt_suffix.py` 7 項測試。
+- 前端 jest 測試 9 項：`slideViewerKey()`、`getDefaultSettings()` 的 Whisper 欄位、Ollama 模型清單 URL。
+- `api.js` 匯出 `API_BASE_URL` 與 `getOllamaModelsUrl()`。
+
+### Fixed
+
+- 切換歷史結果時 `currentSlide` 停在上一支影片的位置：`SlideViewer` 改用 `slideViewerKey()` 重新掛載。
+- 「重置設定」未清 `useAiTranscription`／`whisperProvider`／`whisperApiKey`。
+- `VideoInput.js` 取得 Ollama 模型清單硬寫 `http://localhost:8000`，改為跟隨 `REACT_APP_API_URL`。
 
 ### Fixed
 
@@ -42,6 +50,7 @@
 | `e0c0061` | `fix/whisper-language-normalization` | Whisper 語言正規化、Google `zh-CN` 映射、舊命名字幕沿用、新增 15 項測試 |
 | `34da752` | `fix/whisper-transcript-reuse-marker` | Whisper sidecar 標記、代碼形式檔名可沿用、刪除同步清理、新增 7 項測試 |
 | `6729b16` | `fix/whisper-srt-suffix` | Whisper 字幕改 `.whisper.srt`（A-lite）、避免覆寫 YouTube 字幕、新增 7 項測試 |
+| `d4a2470` | `fix/frontend-slide-reset-and-ollama-url` | 切換結果重置頁碼、重置設定清 Whisper、Ollama URL 跟隨設定、新增 9 項前端測試 |
 
 ## [2026-11-29]
 
