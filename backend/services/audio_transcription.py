@@ -9,6 +9,8 @@ from typing import Dict, Optional
 from openai import OpenAI
 from groq import Groq
 
+from services.language_codes import normalize_language
+
 
 class AudioTranscriptionService:
     """Service for transcribing audio using Whisper API"""
@@ -206,7 +208,12 @@ class AudioTranscriptionService:
 
         transcription = self.transcribe_audio(audio_path, api_key, language, provider)
 
-        detected_lang = transcription['language']
+        # Whisper 回的是語言名稱（Chinese／English）；統一轉成 ISO 639-1，
+        # 檔名、subtitles key、翻譯來源與快取鍵才不會各自分裂。
+        raw_lang = transcription['language']
+        detected_lang = normalize_language(raw_lang)
+        if detected_lang != raw_lang:
+            print(f"[Whisper] Language normalized: {raw_lang!r} -> {detected_lang!r}")
         srt_path = self.save_transcription_as_srt(transcription, video_id, detected_lang)
 
         try:

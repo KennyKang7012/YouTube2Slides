@@ -9,7 +9,15 @@
 
 - `docs/TODO.md`：待辦追蹤清單（13 項，含狀態標示、位置、驗證方式）。
 - `backend/tests/test_cache_decisions.py`：12 項快取判斷測試（完整命中、`partial`、舊結果、`force_retranslate`、metadata 版本）。
+- `backend/services/language_codes.py`：`normalize_language()`、`to_google_source()`、`is_language_code_like()`。
+- `backend/tests/test_language_codes.py`、`test_whisper_transcript_reuse.py`：15 項語言正規化與舊檔沿用測試。
 - CLAUDE.md 新增「開發流程（每次修改都適用）」：先開分支、先寫測試、改完必跑 `uv run pytest -q`、文件與 TODO 同步。
+
+### Fixed
+
+- Whisper 語言名稱（`Chinese`）被當成 `source_lang` 與檔名：正規化為 ISO 639-1（`zh`），字幕檔改為 `{video}.zh.srt`。
+- `deep_translator` 不接受 `Chinese`／裸 `zh`，導致 Whisper 中文影片的 Google 退路必定失敗：`translate_text()` 現在把 `zh` 映射為 `zh-CN`。
+- 舊命名（`.Chinese.srt` 等語言名稱形式）的 Whisper 字幕會被沿用，不再因改名重複轉錄。
 
 ### Changed
 
@@ -25,6 +33,7 @@
 | Commit | 分支 | 內容 |
 |---|---|---|
 | `26dcc34` | `fix/legacy-translation-cache` | 舊翻譯結果不再當完整快取、metadata 版本升級、移除死路徑、新增 12 項測試 |
+| `e0c0061` | `fix/whisper-language-normalization` | Whisper 語言正規化、Google `zh-CN` 映射、舊命名字幕沿用、新增 15 項測試 |
 
 ## [2026-11-29]
 

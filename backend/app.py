@@ -35,6 +35,7 @@ from services.youtube import YouTubeService
 from services.subtitle import SubtitleProcessor
 from services.frame_extractor import FrameExtractor
 from services.translator import TranslationService
+from services.language_codes import is_language_code_like, normalize_language
 from services.ai_outline import AIOutlineService
 from services.ai_translator import AITranslationService
 from services.audio_transcription import AudioTranscriptionService
@@ -259,6 +260,33 @@ def is_legacy_translation_result(result) -> bool:
     return any(
         frame.get("subtitle_translated") for frame in (result.get("frames") or [])
     )
+
+
+def find_legacy_whisper_transcript(video_id: str):
+    """找舊命名（語言名稱）的 Whisper 字幕，避免改名後重新轉錄。
+
+    Returns:
+        `(normalized_language, Path)` 或 `None`。
+
+    只接受語言「名稱」形式（例如 `.Chinese.srt`）。代碼形式（`.en.srt`、
+    `.zh-Hant.srt`）無法分辨是 YouTube 字幕還是 Whisper 產物，不自動沿用。
+    """
+    candidates = []
+    for path in SUBTITLE_DIR.glob(f"{video_id}.*.srt"):
+        parts = path.name.split(".")
+        if len(parts) != 3:
+            continue
+        raw_lang = parts[1]
+        if not raw_lang or is_language_code_like(raw_lang):
+            continue
+        normalized = normalize_language(raw_lang)
+        if normalized == "auto":
+            continue
+        candidates.append((normalized, path))
+
+    if not candidates:
+        return None
+    return sorted(candidates, key=lambda item: item[1].name)[0]
 
 
 def should_serve_full_cache(cached, request: ProcessVideoRequest, signature: dict) -> bool:
@@ -834,31 +862,46 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
         )
         if request.use_ai_transcription:
             provider = request.whisper_provider.value if request.whisper_provider else "openai"
-            log_job_progress(
-                job_id,
-                step="ai_transcription",
-                progress=40,
-                message=f"使用 Whisper ({provider}) 產生字幕..."
-            )
             try:
-                transcription_result = audio_transcription_service.transcribe_video(
-                    video_path=video_path,
-                    video_id=video_id,
-                    api_key=request.whisper_api_key,
-                    language=None,  # Auto-detect
-                    provider=provider
-                )
+                legacy_transcript = find_legacy_whisper_transcript(video_id)
+                if legacy_transcript is not None:
+                    primary_lang, transcript_path = legacy_transcript
+                    subtitle_path = str(transcript_path)
+                    subtitles = {primary_lang: subtitle_path}
+                    log_job_progress(
+                        job_id,
+                        step="ai_transcription",
+                        progress=45,
+                        message=(
+                            f"沿用既有 Whisper 字幕 ({primary_lang}／"
+                            f"{transcript_path.name})，略過重新轉錄"
+                        )
+                    )
+                else:
+                    log_job_progress(
+                        job_id,
+                        step="ai_transcription",
+                        progress=40,
+                        message=f"使用 Whisper ({provider}) 產生字幕..."
+                    )
+                    transcription_result = audio_transcription_service.transcribe_video(
+                        video_path=video_path,
+                        video_id=video_id,
+                        api_key=request.whisper_api_key,
+                        language=None,  # Auto-detect
+                        provider=provider
+                    )
 
-                subtitle_path = transcription_result['subtitle_path']
-                primary_lang = transcription_result['language']
-                subtitles = {primary_lang: subtitle_path}
+                    subtitle_path = transcription_result['subtitle_path']
+                    primary_lang = transcription_result['language']
+                    subtitles = {primary_lang: subtitle_path}
 
-                log_job_progress(
-                    job_id,
-                    step="ai_transcription",
-                    progress=45,
-                    message=f"Whisper 字幕產生完成 ({primary_lang})"
-                )
+                    log_job_progress(
+                        job_id,
+                        step="ai_transcription",
+                        progress=45,
+                        message=f"Whisper 字幕產生完成 ({primary_lang})"
+                    )
             except Exception as e:
                 log_job_progress(
                     job_id,

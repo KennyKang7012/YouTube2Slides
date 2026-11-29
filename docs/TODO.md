@@ -12,7 +12,10 @@
 | ✅ | 1 | 舊結果沒有 `translation` 欄位仍被當完整快取命中 | P1 |
 | ✅ | 3 | `translate_subtitle_segments()` 仍吞錯（死路徑） | P1 |
 | ✅ | 13 | 測試覆蓋缺口（快取判斷） | P3 |
-| ⏸ | 2 | Whisper 語言名稱正規化＋簡繁轉換 | P1 |
+| ✅ | 2 | Whisper 語言名稱正規化（僅 L1，OpenCC 另列 #14/#15） | P1 |
+| ⏸ | 14 | 翻譯輸出套 OpenCC（L2） | P2 |
+| ⏸ | 15 | 原始字幕套 OpenCC 另存（L3） | P2 |
+| ⬜ | 16 | 代碼形式的 Whisper 字幕不自動沿用 | P2 |
 | ⬜ | 4 | `compress_frame` 固定 1280 寬上限 | P2 |
 | ⬜ | 5 | 切換歷史結果時 `currentSlide` 不重置 | P2 |
 | ⬜ | 6 | 「重置設定」漏清 Whisper 三欄 | P2 |
@@ -53,13 +56,26 @@
 - **驗證**：`backend/tests/test_cache_decisions.py`（12 項）。實檔核對：未翻譯的 jNQ 結果 `is_legacy=False`，仍正常命中快取。
 - **限制**：舊翻譯 metadata 失效是一次性成本——升級後第一次翻譯會重跑，舊的 `*.translated.srt` 會被覆寫。
 
-### 2. Whisper 語言名稱＋簡繁轉換 — ⏸ 需決策
+### 2. Whisper 語言名稱正規化（僅 L1） — ✅ 完成（`fix/whisper-language-normalization`）
 
-- **位置**：`backend/app.py:821`（`primary_lang = transcription_result['language']`）；`backend/services/audio_transcription.py`
-- **問題**：語言名稱（`Chinese`／`English`）直接當 `source_lang`；字幕檔名變成 `{video}.Chinese.srt`；部分模型只轉出部分繁體（實測 Ollama 有殘留，OpenAI 為 0）。
-- **待決策**：OpenCC 要不要套在「使用者原始字幕」上？`s2t`（僅字形）與 `s2twp`（台灣用詞）結果不同。目前 `pyproject.toml` 沒有 OpenCC 依賴。
-- **建議**：語言名稱 → 代碼映射表；OpenCC 只套在翻譯輸出，不覆寫原始字幕。
-- **驗證**：Groq Whisper 跑中文影片 → 檔名 `.zh`；比對 SRT「只屬於簡體」字元數為 0。
+**決定**：只做 L1（正規化 + Google 來源映射），OpenCC 拆成 #14／#15 另行決定；舊檔沿用；正規化目標為 `zh`。
+
+- **問題（已實測）**：
+  - `audio_transcription.py:209` 回傳 `transcription['language']` 原名（Groq 實測回 `Chinese`），被當成檔名、`subtitles` key、`source_lang` 與翻譯快取鍵。
+  - `deep_translator` 拒絕 `Chinese` 與裸 `zh`（實測 `LanguageNotSupportedException`），所以 Whisper 中文影片在 Google 退路**必定失敗**；`english`／`japanese` 反而可用。
+  - 快取鍵隨大小寫／名稱分裂；`ai_translator` 的語言名稱表沒有 `zh`。
+- **實作**：
+  - 新增 `backend/services/language_codes.py`：`normalize_language()`（名稱→ISO 639-1，未知保留原字串，空值 `auto`）、`to_google_source()`（`zh`→`zh-CN`）、`is_language_code_like()`。
+  - `audio_transcription.transcribe_video()` 在存檔前正規化，檔名變 `{video}.zh.srt`。
+  - `translator.translate_text()` 送 Google 前套 `to_google_source()`；`/api/translate` 也受益。
+  - `ai_translator` 的 `lang_names` 補 `zh: Chinese`。
+  - 舊檔沿用：`app.find_legacy_whisper_transcript()` 只認語言**名稱**形式的檔名（`.Chinese.srt`／`.english.srt`），命中就跳過 Whisper 呼叫（省費用與時間）。
+- **驗證**：`uv run pytest -q` → **72 passed**（新增 15 項）。真實 E2E：放一份 `jNQXAC9IVRw.Chinese.srt` → job 顯示「沿用既有 Whisper 字幕 (zh／…Chinese.srt)，略過重新轉錄」、`subtitles` key 為 `zh`；關閉 AI 翻譯走 Google 時，錯誤從 `LanguageNotSupportedException` 變成 `429 TooManyRequests`（代表語言驗證已通過，只剩當下 IP 被限流）。
+- **殘留限制／風險**：
+  - 只沿用「名稱形式」的舊檔；`.zh.srt` 這類代碼形式無法與 YouTube 字幕區分，不會自動沿用（見 #16，代價是重轉一次）。
+  - `source_lang` 從 `Chinese` 變 `zh` → Whisper 影片的翻譯 metadata 不匹配，第一次會重翻（一次性）。
+  - `zh → zh-CN` 是 Google 端唯一接受的簡體代碼；若實際來源其實是繁體，Google 可能先做繁→簡再翻回繁體，造成用詞走樣（尚未觀測到，列為風險）。
+  - 未處理：Whisper 本身的簡體輸出（#14／#15）、轉錄錯字與時間軸。
 
 ### 3. 移除會吞錯的舊翻譯路徑 — ✅ 完成（`26dcc34`）
 
@@ -142,6 +158,36 @@
 
 ### 13. 測試覆蓋缺口 — ✅ 部分完成（`26dcc34`）
 
-- **已完成**：`backend/tests/test_cache_decisions.py`（12 項）鎖定完整快取命中判斷與翻譯 metadata 版本失效；全套 39 項離線測試。
+- **已完成**：`backend/tests/test_cache_decisions.py`（12 項）鎖定完整快取命中判斷與翻譯 metadata 版本失效；`test_language_codes.py`、`test_whisper_transcript_reuse.py`（15 項）鎖定語言正規化與舊檔沿用；全套 72 項離線測試。
 - **仍缺**：前端 0 測試；yt-dlp 下載、ffmpeg 截圖、Whisper、快取分層只有手動驗證。
 - **建議**：純函式優先（signature 組合、history 合併）；外部程序用 `@pytest.mark.integration` 隔離，預設不跑。
+
+### 14. 翻譯輸出套 OpenCC（L2） — ⏸ 需決策
+
+- **目標**：保證譯文是繁體，不依賴模型聽不聽 prompt（Ollama 實測有部分簡體殘留）。
+- **做法**：`translate_subtitle_texts()` 成功後，若目標語言是中文，對輸出套 OpenCC `s2twp`（或 `s2tw`）再寫檔。
+- **風險**：
+  - **有損轉換**：繁簡不是一對一（`发`→發/髮、`干`→干/乾/幹），OpenCC 靠詞頻猜測，會出錯且**無法還原**。
+  - **詞彙改寫**：`s2twp` 會替換用語（軟件→軟體、鼠標→滑鼠），可能改到品牌譯名或使用者刻意的用詞。
+  - **重複套用**：已是繁體的輸入多為 no-op，但 `s2tw` 仍可能改少數字（著/着）。
+  - **快取互動**：轉換後的內容會進快取；日後改參數需 bump `TRANSLATION_META_VERSION`，否則舊轉換結果被沿用。
+  - **依賴**：`opencc-python-reimplemented`（純 Python、無編譯風險但較慢）或 `opencc`（C++、快但 Windows wheel 需驗證）。
+- **驗證**：用曾經殘留簡體的 Ollama 輸出重跑，統計「只屬於簡體」字元應為 0；抽 20 段人工比對用詞是否被不當替換。
+
+### 15. 原始字幕套 OpenCC 另存（L3） — ⏸ 需決策
+
+- **目標**：連原文都顯示繁體，而不是只有譯文。
+- **做法**：Whisper 產出後另存 `{video}.{lang}.tw.srt` 並保留原檔，結果 JSON 明確記錄使用哪一份。
+- **風險**：
+  - **不可逆**：猜錯的字無法還原，因此原檔必須保留，storage 佔用增加。
+  - **語言閘門**：只能對 `zh` 套；對 `ja`／`ko` 套會破壞漢字寫法。
+  - **繁簡不可判定**：Whisper 只回 `zh`，沒有 `zh-TW`/`zh-CN`；本來就是繁體的影片也會被轉一次（多數 no-op，但 `s2twp` 仍可能改用詞）。
+  - **一致性**：`subtitles` key、翻譯來源、快取 signature 都要同步，否則同一支影片會出現兩份語言標記。
+  - **UI**：要決定 frame 顯示原文、繁化版，或兩者並列。
+
+### 16. 代碼形式的 Whisper 字幕不自動沿用 — ⬜
+
+- **現況**：`find_legacy_whisper_transcript()` 只認語言「名稱」形式的檔名；`.zh.srt` 這類代碼形式無法與 YouTube 下載的 `.zh-Hant.srt` 區分，因此不沿用 → 每次勾選 Whisper 仍會重轉。
+- **影響**：重複的 Whisper 費用與等待時間。修正前本來就每次重轉，所以不是回歸，但仍是成本。
+- **建議**：Whisper 寫檔時加 sidecar 標記（如 `{video}.{lang}.whisper.json`，記錄 provider／model／時間），沿用時只認有標記的檔案；`DELETE /api/video/{video_id}` 要一併清除。
+- **驗證**：連續兩次相同請求，第二次 job 訊息應為「沿用既有 Whisper 字幕」，且 Whisper API 未被呼叫。
