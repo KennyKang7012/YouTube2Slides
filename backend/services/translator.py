@@ -57,45 +57,6 @@ class TranslationService:
         translator = GoogleTranslator(source=source_lang, target=target_lang)
         return translator.translate(text)
 
-    def translate_subtitle_segments(
-        self,
-        segments: List[Dict],
-        source_lang: str = 'auto',
-        target_lang: str = 'en',
-        delay: float = 0.1
-    ) -> List[Dict]:
-        """
-        Translate multiple subtitle segments
-        Args:
-            segments: List of subtitle segment dicts with 'text' field
-            source_lang: Source language code
-            target_lang: Target language code
-            delay: Delay between translation requests (to avoid rate limiting)
-        Returns:
-            List of segments with translated text
-        """
-        translated_segments = []
-
-        for segment in segments:
-            text = segment.get('text', '')
-
-            if text.strip():
-                try:
-                    translated_text = self.translate_text(text, source_lang, target_lang)
-                    time.sleep(delay)  # Avoid rate limiting
-                except Exception as e:
-                    print(f"Failed to translate segment: {str(e)}")
-                    translated_text = text
-            else:
-                translated_text = text
-
-            translated_segment = segment.copy()
-            translated_segment['text'] = translated_text
-            translated_segment['original_text'] = text
-            translated_segments.append(translated_segment)
-
-        return translated_segments
-
     def batch_translate(
         self,
         texts: List[str],
@@ -209,56 +170,6 @@ class TranslationService:
         except Exception as e:
             print(f"Language detection failed: {str(e)}")
             return 'auto'
-
-    def translate_srt_file(
-        self,
-        input_path: str,
-        output_path: str,
-        source_lang: str = 'auto',
-        target_lang: str = 'en'
-    ) -> str:
-        """
-        Translate an entire SRT file
-        Args:
-            input_path: Path to input SRT file
-            output_path: Path to output SRT file
-            source_lang: Source language
-            target_lang: Target language
-        Returns:
-            Path to translated SRT file
-        """
-        from .subtitle import SubtitleProcessor
-
-        processor = SubtitleProcessor()
-        segments = processor.parse_srt(input_path)
-
-        # Prepare segments for translation
-        segment_dicts = [
-            {
-                'index': seg.index,
-                'start_time': seg.start_time,
-                'end_time': seg.end_time,
-                'text': seg.text
-            }
-            for seg in segments
-        ]
-
-        # Translate
-        translated_segments = self.translate_subtitle_segments(
-            segment_dicts,
-            source_lang,
-            target_lang
-        )
-
-        # Write to output file
-        with open(output_path, 'w', encoding='utf-8') as f:
-            for seg in translated_segments:
-                f.write(f"{seg['index']}\n")
-                f.write(f"{processor._format_timestamp(seg['start_time'])} --> ")
-                f.write(f"{processor._format_timestamp(seg['end_time'])}\n")
-                f.write(f"{seg['text']}\n\n")
-
-        return output_path
 
     def get_supported_languages(self) -> Dict[str, str]:
         """

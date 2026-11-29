@@ -199,6 +199,16 @@ storage/                          # gitignored，由後端管理
 - `SlideViewer` 在標題下方顯示「⚠️ 翻譯未完成：N 段保留原文」；額度/金鑰錯誤另註「已停止重試」。
 - 前置設定錯誤（例如 Ollama 模型未指定）仍直接拋出，由 `app.py` 降級 Google，不受重試影響。
 
+### 4.12 舊翻譯結果遷移與死路徑清理（`fix/legacy-translation-cache`，2026-11-30）
+
+PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` 欄位，翻譯可能是靜默回填的原文，但簽名相同時仍直接回完整快取，永遠不會重試。
+
+- `TRANSLATION_META_VERSION` 由 1 升到 2 → 舊翻譯 metadata 一律失效（一次性重翻）。
+- `is_legacy_translation_result()`：有翻譯內容（`translated_subtitle` 或 frame 的 `subtitle_translated`）但沒有 `translation` 欄位 → 視為舊結果。
+- `should_serve_full_cache()`：完整快取命中的唯一判斷點（簽名相符、非 partial、非舊結果、非強制重翻）。
+- 移除 `translate_subtitle_segments()`、`translate_srt_file()`（`translator.py`）：會吞錯且無呼叫端。Google 只剩 `translate_text()`（失敗拋錯）與 `batch_translate()`（回 `TranslationOutcome`）。
+- 新增 `backend/tests/test_cache_decisions.py`（12 項）：舊結果判定、命中矩陣、metadata 版本失效。
+
 ## 5. 驗收證據
 
 | 驗收項目 | 結果 |
@@ -249,6 +259,10 @@ storage/                          # gitignored，由後端管理
 | 真實 E2E：不寫成功 metadata | `storage/subtitles/` 只有 `jNQXAC9IVRw.zh-TW.translated.srt`，沒有 `.translated.meta.json` |
 | 真實 E2E：UI 警告 | `SlideViewer` 顯示「⚠️ 翻譯未完成：6 段保留原文（openai）｜額度或金鑰問題，已停止重試｜未寫入翻譯快取，下次會重試」 |
 | 前端熱重載 | dev server 未重啟（pid 22424，16:45 啟動）；bundle 已包含 `translation-warning` 與新 JSX |
+| 舊結果不再命中完整快取 | `should_serve_full_cache()` 對「無 `translation` 欄位但有翻譯內容」回 False；對未翻譯的 jNQ 實檔回 True（正常命中） |
+| 舊翻譯 metadata 失效 | 版本 1 的 `*.translated.meta.json` 會被 `load_cached_translation()` 拒絕；版本 2 正常載入 |
+| 死路徑移除 | `grep translate_subtitle_segments\|translate_srt_file` 無結果；`py_compile` 通過 |
+| 快取測試 | `uv run pytest -q` → **39 passed**（原 27 + 新增 12） |
 
 ## 6. 測試影片與結果
 
@@ -267,8 +281,7 @@ storage/                          # gitignored，由後端管理
 | 問題 | 影響 | 建議 |
 |---|---|---|
 | 舊結果無 signature／舊翻譯無 metadata | 升級後第一次需完整重跑／重翻 | 已提供相容 fallback；可接受一次性成本 |
-| `translate_subtitle_segments()` 仍吞錯 | 僅 `translate_srt_file()` 使用，目前無 API 呼叫端 | 若日後啟用需一併改用 `TranslationOutcome` |
-| 舊結果無 `translation` 欄位 | 修正前產生的 partial 結果仍會被當完整快取命中 | 用 `force_retranslate` 或清除快取 |
+| 舊翻譯 metadata 一次性失效 | 升級後第一次請求會重翻，舊 `*.translated.srt` 被覆寫 | 已於 `fix/legacy-translation-cache` 處理；屬刻意成本 |
 | `partial` 會覆寫既有翻譯快取 | 先前成功的 `*.translated.srt` 被部分結果取代、metadata 刪除 | 刻意行為；需重跑翻譯才能恢復 |
 | `compress_frame(max_width=1280)` | 1080 截圖仍是 1280 寬 | 依畫質傳入寬度或取消上限 |
 | Whisper 語言名稱（Chinese） | 部分模型只轉部分繁體 | 正規化語言代碼、OpenCC 確定性轉換 |
