@@ -33,7 +33,7 @@
 | Python | 3.11.12（uv 管理；建議 3.11.x，3.12+ 未驗證） |
 | uv | 0.6.16 |
 | Node / npm | 24.22.1 / 12.2.1 |
-| ffmpeg | 8.1.1-full_build |
+| ffmpeg | 8.1.1-full_build（建議近期 full build；需含 libmp3lame） |
 | yt-dlp | 2026.11.23 |
 | openai SDK | 2.37.0 |
 | Playwright CLI | 0.1.22（Chrome headed） |
@@ -106,6 +106,7 @@
   - 執行時印出實際 Python 版本，並提醒**建議 3.11.x**（實測 3.11.12；3.12+ 未驗證）。
   - 既有 `.venv` 會執行 `uv sync --no-install-project` 更新依賴。
 - `start.sh` 與 `.bat` 啟動時也會顯示建議 Python 3.11.x。
+- 三個腳本都會顯示／提醒 ffmpeg 實測版本 `8.1.1-full_build`，並要求 full build 與 `libmp3lame`。
 - README/CLAUDE 補上 Windows／macOS 一鍵腳本入口與手動 uv 指令。
 
 ### 4.7 OpenAI Responses API

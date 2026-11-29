@@ -28,6 +28,7 @@
 - 啟動腳本統一每次執行 `uv sync`：`setup_and_start.bat`、`start.sh`、`setup_and_start.py`。
 - `start.sh` 補上 ffmpeg 檢查、uv 官方安裝指令、`npm install` 失敗處理；Windows `.bat` 將 ffmpeg 列為必要。
 - 文件與啟動腳本明確標示**建議 Python 3.11.x**（`backend/.python-version` 為 3.11；實測 3.11.12；3.12+ 未驗證）。
+- 文件與啟動腳本標示 **ffmpeg 實測 8.1.1-full_build**，建議近期 full build 且需含 `libmp3lame`。
 - 文件同步：storage 結構、yt-dlp client 順序、OpenAI Responses API、Ollama 設定、啟動腳本、已知限制。
 
 ### Fixed

@@ -32,6 +32,8 @@ if ! command -v ffmpeg &> /dev/null; then
     echo "Ubuntu/Debian: sudo apt install ffmpeg"
     exit 1
 fi
+echo "[資訊] $(ffmpeg -version 2>/dev/null | head -n 1)"
+echo "[建議] 使用近期 full build（實測 8.1.1-full_build；需含 libmp3lame）"
 
 # 初始化 / 同步後端環境
 cd backend || exit 1

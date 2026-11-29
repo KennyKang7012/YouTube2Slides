@@ -98,6 +98,7 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（Ollama 除外，模�
    - 解壓縮到任意位置(例:`C:\ffmpeg`)
    - 將 `bin` 路徑加入 **系統環境變數 PATH**
    - 重新開啟命令提示字元並輸入 `ffmpeg -version` 驗證
+   - **本專案實測 `ffmpeg 8.1.1-full_build`；建議使用近期 full build，並確認包含 `libmp3lame`（Whisper 抽音訊需要）**
    - ⚠️ 請重新開機
 
 
@@ -134,6 +135,7 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（Ollama 除外，模�
    - macOS: `brew install python node ffmpeg`
    - Ubuntu/Debian: `sudo apt install python3 nodejs npm ffmpeg`
    - **建議使用 Python 3.11.x**；本專案以 `backend/.python-version` 指定 3.11，uv 會建立 3.11 環境（必要時 `uv python install 3.11`），3.12+ 尚未驗證
+   - **ffmpeg 實測 `8.1.1-full_build`**；建議近期 full build，需含 `libmp3lame`。用 `ffmpeg -version` 確認
 
 2. **安裝 uv**
    ```bash
@@ -169,7 +171,7 @@ python3 setup_and_start.py
 | `start.sh` | 切到專案根目錄；檢查 uv / Node / ffmpeg；**每次執行 `uv sync`**；缺少 `node_modules` 時 `npm install`；日誌寫入 `backend.log` / `frontend.log` |
 | `setup_and_start.py` | 跨平台；自動切到專案根目錄、檢查/安裝依賴、`uv venv` / `uv sync`、啟動前後端 |
 
-- **ffmpeg 是必要項目**，缺少時腳本會停止並提示安裝方式。
+- **ffmpeg 是必要項目**，缺少時腳本會停止並提示安裝方式；建議近期 full build，需含 `libmp3lame`。本專案實測 `8.1.1-full_build`。
 - 後端由 uv 依 `backend/.python-version` 使用 Python 3.11；**建議 3.11.x**（實測 3.11.12，3.12+ 未驗證）；依賴由 `backend/uv.lock` 鎖定。
 - Windows 可直接雙擊 `.bat`；macOS/Linux 建議 `chmod +x start.sh` 後執行 `./start.sh`。
 

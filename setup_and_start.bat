@@ -26,7 +26,7 @@ if %errorlevel% neq 0 (
 ) else (
     for /f "tokens=*" %%i in ('where python') do echo [OK] Python found: %%i
     for /f "tokens=*" %%i in ('python --version') do echo [OK] Version: %%i
-    echo [INFO] Recommended Python: 3.11.x (backend/.python-version; tested 3.11.12)
+    echo [INFO] Recommended Python: 3.11.x - backend/.python-version - tested 3.11.12
 )
 echo.
 
@@ -61,6 +61,8 @@ if %errorlevel% neq 0 (
     exit /b 1
 ) else (
     for /f "tokens=*" %%i in ('where ffmpeg') do echo [OK] ffmpeg found: %%i
+    echo [INFO] Recommended ffmpeg: recent full build - tested 8.1.1-full_build - needs libmp3lame
+    echo [INFO] Verify with: ffmpeg -version
 )
 echo.
 

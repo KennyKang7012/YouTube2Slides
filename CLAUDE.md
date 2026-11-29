@@ -169,6 +169,8 @@ sudo apt install ffmpeg      # Linux
 choco install ffmpeg         # Windows
 ```
 
+本專案實測 `ffmpeg 8.1.1-full_build`；建議使用近期 **full build**，並確認包含 `libmp3lame`（Whisper 抽音訊需要）。用 `ffmpeg -version` 確認。
+
 ### 虛擬環境問題
 ```bash
 cd backend && uv sync

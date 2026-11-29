@@ -242,8 +242,20 @@ def check_and_install_dependencies():
                     ffmpeg_found = True
 
     if ffmpeg_found:
-        if not ffmpeg_path:
+        try:
+            ffmpeg_line = subprocess.run(
+                ['ffmpeg', '-version'],
+                capture_output=True,
+                text=True,
+                check=False
+            ).stdout.splitlines()[0]
+        except Exception:
+            ffmpeg_line = ''
+        if ffmpeg_line:
+            print(f"✓ ffmpeg 已安裝：{ffmpeg_line}")
+        else:
             print("✓ ffmpeg 已安裝")
+        print("[建議] 使用近期 full build（實測 8.1.1-full_build；需含 libmp3lame）")
     else:
         print("✗ 找不到 ffmpeg")
         missing_required.append('ffmpeg')
