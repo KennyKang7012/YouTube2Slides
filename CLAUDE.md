@@ -66,14 +66,14 @@ OLLAMA_DEFAULT_MODEL=... # API 未指定 ai_model 時的預設（UI 會送自己
 3. **frame_extractor.py**: 使用 `ffmpeg` 根據字幕時間截取影格
 4. **translator.py**: Google Translate 批次翻譯（備用）
 5. **ai_translator.py**: AI 翻譯服務（OpenAI/Claude/Gemini/Ollama）
-   - 動態批次大小（根據字幕平均長度自動調整 10-30 項/批次）
+   - 動態批次大小（依 provider 與字元數調整；OpenAI 目前每批上限 5 項）
    - 三種解析方法防止翻譯遺漏
 6. **ai_outline.py**: AI 大綱生成服務
 7. **audio_transcription.py**: Whisper API 音訊轉字幕，支援 OpenAI（`whisper-1`）與 Groq（`whisper-large-v3-turbo`）兩個提供商
 8. **subtitle_optimizer.py**: 字幕斷行與格式優化
 
 **資料模型** (`backend/models/schemas.py`):
-- `ProcessVideoRequest`: 包含 `quality`, `subtitle_languages`, `translate_to`, `screenshot_position`, `generate_outline`, `ai_provider`, `ai_model`, `api_key`, `use_ai_transcription`, `whisper_api_key`
+- `ProcessVideoRequest`: 包含 `quality`, `subtitle_languages`, `translate_to`, `screenshot_position`, `generate_outline`, `ai_provider`, `ai_model`, `reasoning_effort`, `api_key`, `use_ai_transcription`, `whisper_provider`, `whisper_api_key`
 - `AIProvider` enum: `openai`, `claude`, `gemini`, `ollama`
 - `JobStatusResponse`: 包含 `job_id`, `status`, `progress`, `history` (進度事件列表), `result`
 
@@ -85,13 +85,13 @@ OLLAMA_DEFAULT_MODEL=... # API 未指定 ai_model 時的預設（UI 會送自己
 - `DELETE /api/video/{video_id}`: 刪除歷史記錄與檔案
 - `GET /api/video/{video_id}/download-frames`: 下載影格 ZIP 包
 - `GET /api/ai-providers`: 獲取可用 AI 提供商
-- `GET /api/ollama/models`: 獲取 Ollama 本機模型列表
+- `GET /api/ollama/models`: 獲取符合 `OLLAMA_CLOUD_ONLY` 的可用模型清單（embedding 一律排除）
 
 **重要邏輯**:
-- **Job 狀態儲存在記憶體** (`jobs: Dict`): 後端重啟後 job 狀態消失，但結果已持久化至 `storage/results/{video_id}.json`
-- **AI 翻譯觸發條件** (`app.py:504`): 需要 `request.generate_outline and request.ai_provider` 同時為真；否則使用 Google Translate
+- **Job 狀態儲存在記憶體** (`jobs: Dict`): 後端重啟後 job 狀態消失，但結果已持久化至 `storage/results/{video_id}_{quality}.json`
+- **AI 翻譯觸發條件**（`process_video_task()`）: 需要 `request.generate_outline and request.ai_provider` 同時為真；否則使用 Google Translate
 - **OpenAI 使用 Responses API**：`client.responses.create()`、預設模型 `gpt-6-sol`、`reasoning_effort` 支援 `none/low/medium/high/xhigh/max`（預設 `medium`）；舊模型（gpt-4o 等）不送 reasoning 參數
-- **AI 翻譯失敗時自動降級**至 Google Translate（見 `app.py` exception handler）
+- **AI 翻譯錯誤處理**：若例外穿出 `translate_batch()`，`app.py` 會降級至 Google Translate；但單一批次內的錯誤目前會被 `translate_batch()` 吞掉並回填原文（已知限制）
 
 ### 前端架構 (React)
 
@@ -109,7 +109,7 @@ OLLAMA_DEFAULT_MODEL=... # API 未指定 ai_model 時的預設（UI 會送自己
    - `moveHistoryToFolder()`, `reorderHistory()`: 資料夾與排序操作
    - localStorage keys: `videoHistory`, `historyFolders`, `lastHistorySync`
 
-2. **settingsManager.js**: 使用者設定管理（AI provider、model、API keys）→ `userSettings`
+2. **settingsManager.js**: 使用者設定管理（AI provider、model、reasoning effort、API keys）→ `videoConverterSettings`
 
 **資料流**:
 1. `App.js` 呼叫 `processVideo()` → 後端建立 job，返回 `job_id`
@@ -135,7 +135,7 @@ storage/
     └── {video_id}.mp3             # Whisper 抽取的音訊
 ```
 
-注意：翻譯後字幕存至 `storage/subtitles/`，不在 `{job_id}/` 目錄內。影片容器可能是 `.mp4`、`.webm`（AV1）或 `.mkv`，程式以實際產生的檔案為準。
+注意：翻譯後字幕存至 `storage/subtitles/`，不在影片下載目錄內。影片容器可能是 `.mp4`、`.webm`（AV1）或 `.mkv`，程式以實際產生的檔案為準。
 
 ## 常見開發任務
 
@@ -168,10 +168,31 @@ cd backend && uv sync
 ```
 
 ### AI 翻譯不觸發
-必須同時勾選「AI 翻譯 & 生成 AI 影片大綱」**且**選擇 AI 提供商。邏輯在 `app.py:456`。
+必須同時勾選「AI 翻譯 & 生成 AI 影片大綱」**且**選擇 AI 提供商。邏輯在 `process_video_task()` 的 `request.generate_outline and request.ai_provider` 條件。
 
 ### 資料夾分類遺失
 `syncHistoryFromBackend()` 應保留本地 `folderId`；後端不儲存此欄位。
+
+## 文件索引
+
+- [CHANGELOG.md](CHANGELOG.md)：版本與 commit 變更紀錄
+- [docs/2026-11-29-change-record.md](docs/2026-11-29-change-record.md)：本次完整開發、驗收與已知問題紀錄
+- [docs/video_processing_cache.md](docs/video_processing_cache.md)
+- [docs/whisper_transcription.md](docs/whisper_transcription.md)
+- [docs/yt_dlp_download_error_analysis.md](docs/yt_dlp_download_error_analysis.md)
+- [docs/upgrade_python_and_requirements.md](docs/upgrade_python_and_requirements.md)
+
+## 已知限制（2026-11-29）
+
+- 結果快取 key 只有 `video_id + quality`；切換 `translate_to` / `ai_provider` / `ai_model` / `reasoning_effort` 仍會回舊結果。
+- Google Translate 429 時 `translator.py` 會靜默回原文。
+- `translate_batch()` 的單批錯誤會回填原文；只有例外穿出才觸發 Google 降級。
+- 截圖最後受 `compress_frame(max_width=1280)` 限制，1080p 來源實際 frame 仍可能是 1280 寬。
+- Whisper 回傳的語言名稱（如 `Chinese`）直接當 `source_lang`；部分模型可能只轉部分繁體。
+- `/api/ai-providers` 仍會把 `.env` 佔位字串視為已設定。
+- 「重置設定」未清 `useAiTranscription` / `whisperProvider` / `whisperApiKey`；切換歷史結果時 `SlideViewer` 的 `currentSlide` 不會重置。
+- `VideoInput.js` 取得 Ollama 模型清單仍硬寫 `http://localhost:8000`。
+- OpenAI Responses API 需 `openai>=2.37.0`（本專案目前 2.37.0）。
 
 ## 測試
 

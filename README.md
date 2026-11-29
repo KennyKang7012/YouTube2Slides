@@ -36,7 +36,7 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（Ollama 除外，模�
 
 | 環境變數 | 用途 |
 |---------|------|
-| `OPENAI_API_KEY` | AI 翻譯/大綱（OpenAI）、Whisper 語音辨識 |
+| `OPENAI_API_KEY` | AI 翻譯/大綱（OpenAI Responses API，`gpt-6-sol`）、Whisper 語音辨識 |
 | `ANTHROPIC_API_KEY` | AI 翻譯/大綱（Claude） |
 | `GEMINI_API_KEY` | AI 翻譯/大綱（Gemini） |
 | `GROQ_API_KEY` | Whisper 語音辨識（Groq，速度更快） |
@@ -207,10 +207,11 @@ YouTube2Slides/
 │   │   ├── translator.py           # Google 翻譯服務
 │   │   ├── ai_translator.py        # AI 翻譯 (OpenAI/Claude/Gemini/Ollama)
 │   │   ├── ai_outline.py           # AI 大綱生成服務
-│   │   └── audio_transcription.py  # Whisper 音訊轉字幕
-│   ├── models/
-│   │   └── schemas.py              # Pydantic 資料模型
-│   └── utils/                      # 工具函數
+│   │   ├── audio_transcription.py  # Whisper 音訊轉字幕
+│   │   ├── openai_config.py        # OpenAI Responses API 預設模型/思考強度
+│   │   └── ollama_config.py        # Ollama 雲端模型過濾與解析
+│   └── models/
+│       └── schemas.py              # Pydantic 資料模型
 ├── frontend/
 │   ├── public/
 │   │   └── index.html
@@ -270,6 +271,22 @@ Error: No subtitles available
 Access to fetch has been blocked by CORS policy
 ```
 **解決方案**: 確認後端 CORS 設定正確,或在生產環境中設定具體的 origin
+
+## 文件
+
+- [CHANGELOG.md](CHANGELOG.md)：版本與 commit 變更紀錄
+- [docs/2026-11-29-change-record.md](docs/2026-11-29-change-record.md)：本次完整開發、驗收與已知問題紀錄
+- [docs/video_processing_cache.md](docs/video_processing_cache.md)
+- [docs/whisper_transcription.md](docs/whisper_transcription.md)
+- [docs/yt_dlp_download_error_analysis.md](docs/yt_dlp_download_error_analysis.md)
+- [docs/upgrade_python_and_requirements.md](docs/upgrade_python_and_requirements.md)
+
+## 已知限制
+
+- 結果快取只認 `video_id + quality`；切換翻譯語言、AI 提供商、模型或思考強度仍會回舊結果。
+- Google Translate 429 時會靜默回原文；AI 翻譯批次錯誤也會回填原文。
+- 截圖受 `compress_frame(max_width=1280)` 限制，1080p 來源實際畫面仍可能是 1280 寬。
+- Whisper 回傳語言名稱（如 `Chinese`）直接作為翻譯來源，部分模型可能只轉部分繁體。
 
 ## 未來改進
 

@@ -1,0 +1,215 @@
+# 2026-11-29 開發與驗收紀錄
+
+本文件記錄本次三批變更的範圍、驗收證據、已知問題與重現方式，供日後追蹤與交接。  
+變更摘要見根目錄 [CHANGELOG.md](../CHANGELOG.md)。
+
+## 1. 範圍
+
+1. 修復 1080p 下載降質、Whisper `whisper_provider: null` 造成 422、投影片導覽按鈕跳動。
+2. 升級 yt-dlp、改善下載 client 選擇與非 `.mp4` 容器處理。
+3. 新增 Ollama 雲端模型政策（`OLLAMA_CLOUD_ONLY`、`OLLAMA_DEFAULT_MODEL`）。
+4. OpenAI 改用 **Responses API**，支援 `gpt-6-sol`、`reasoning_effort`、自由輸入模型與環境預設。
+5. 多語翻譯、Whisper、UI 金鑰/`.env` 優先順序、快取行為的實測。
+6. 文件盤點與更新，新增 `CHANGELOG.md` 與本紀錄。
+
+## 2. 分支與 commit
+
+| Commit | 分支 | 說明 |
+|---|---|---|
+| `d88f2b6` | `fix/youtube-quality-and-nav` | 1080p 下載降質、Whisper 422、導覽跳動、yt-dlp 升級、1080 截圖 map |
+| `729a925` | `fix/youtube-quality-and-nav` | Ollama 雲端模型設定與過濾、`.gitignore` |
+| `b38ee39` | `feat/openai-responses-gpt6` | OpenAI Responses API、`gpt-6-sol`、思考強度、UI 自由輸入與環境預設 |
+
+`feat/openai-responses-gpt6` 目前包含前兩個 commit 作為祖先。  
+本紀錄與 `CHANGELOG.md` 為文件變更，commit 另行建立。
+
+## 3. 測試環境
+
+| 項目 | 版本／設定 |
+|---|---|
+| OS | Windows 11 Pro 10.0.26300 |
+| Python | 3.11.12（uv 管理） |
+| uv | 0.6.16 |
+| Node / npm | 24.22.1 / 12.2.1 |
+| ffmpeg | 8.1.1-full_build |
+| yt-dlp | 2026.11.23 |
+| openai SDK | 2.37.0 |
+| Playwright CLI | 0.1.22（Chrome headed） |
+| Herdr | 0.9.5（後端 `wF:p2`、前端 `wF:p3`） |
+| 服務 | 後端 8000、前端 3000 |
+
+`.env` 金鑰狀態（只記存在與否，不記值）：
+
+- `OPENAI_API_KEY`：真 `sk-proj-...`
+- `GEMINI_API_KEY`：真值，輕量呼叫成功
+- `GROQ_API_KEY`：真值，Whisper 成功
+- `ANTHROPIC_API_KEY`：仍是 `.env.example` 佔位字串
+
+> `.env` 已被 `.gitignore` 忽略，未進入任何 commit。
+
+## 4. 變更內容
+
+### 4.1 yt-dlp 與下載
+
+- `backend/pyproject.toml`、`uv.lock`：`yt-dlp==2026.11.23`。
+- `backend/services/youtube.py`：
+  - client 順序改為預設 client → Android → TV → Web。
+  - 403、`Requested format is not available`、`page needs to be reloaded` 才換 client。
+  - 輸出模板改 `{video_id}.%(ext)s`，下載後用 `pathlib.Path.glob` 找實際檔案。
+- `backend/app.py`：刪除影片時支援 `.mp4/.webm/.mkv`。
+
+### 4.2 1080p 與截圖
+
+- `backend/services/frame_extractor.py`：`resolution_map` 補 `"1080": 1080`。
+- 實測下載：來源 1920×1080，下載結果 `1920×1080 .webm`、42,576,500 bytes。
+- 實測 frame：`1920×1080`。
+- **仍未解**：`compress_frame(max_width=1280)` 會在壓縮階段把實際 App frame 縮到 1280 寬（16:9 為 1280×720）。
+
+### 4.3 Whisper 422
+
+- `backend/models/schemas.py`：`whisper_provider` 改 `Optional[WhisperProvider]`。
+- 前端未勾 AI 字幕時送 `null`，不再 422。
+- 實測：原始 UI payload 送出回 200，命中快取並回 111 張。
+
+### 4.4 導覽按鈕
+
+- `frontend/src/components/SlideViewer.js/.css`：按鈕移入圖片 wrapper，以 `position:absolute; top:50%` 綁定圖片中心。
+- 修正前 y：461 → 447 → 419（隨字幕高度跳）。
+- 修正後桌面：按鈕中心固定；量測 delta 0–1px；手機 390px delta 0；`hscroll=0`。
+
+### 4.5 Ollama
+
+- `backend/services/ollama_config.py`：
+  - `OLLAMA_CLOUD_ONLY`：只允許 tag 含 `cloud` 的模型（`:cloud`、`:31b-cloud`）。
+  - embedding 模型一律排除。
+  - `OLLAMA_DEFAULT_MODEL`：request 未指定時使用。
+  - 無模型、非雲端模型、embedding 模型都有明確錯誤。
+- `ai_outline.py`、`ai_translator.py`：移除 `llama3.2` 硬編碼，改用 `resolve_model()`。
+- `VideoInput.js`：選 Ollama 時等 `/api/ollama/models` 回傳後選第一個實際模型；若已儲存模型不在清單中會自動替換。
+- 實測 `/api/ollama/models`：5 個雲端模型，`qwen3-embedding` 不出現。
+
+### 4.6 OpenAI Responses API
+
+- `backend/services/openai_config.py`：
+  - 預設模型 `gpt-6-sol`，可用 `OPENAI_DEFAULT_MODEL` 覆寫。
+  - `reasoning_effort`：`none / low / medium / high / xhigh / max`，預設 `medium`，可用 `OPENAI_REASONING_EFFORT` 覆寫。
+- `ai_translator.py`、`ai_outline.py`：
+  - 改用 `client.responses.create()`、`instructions`、`input`、`reasoning={"effort": ...}`、`max_output_tokens`。
+  - 使用 `response.output_text`；不再送 temperature。
+  - 只有 `gpt-6*` 模型送 reasoning；舊模型不送。
+- `schemas.py`／`app.py`：新增 `reasoning_effort` 並傳入兩個服務。
+- `VideoInput.js`：
+  - OpenAI 模型改為 text + datalist，可自由輸入。
+  - 思考強度 select 含「預設（medium）」。
+  - 模型/思考強度留空時送 `null`，後端套用環境預設。
+- `.env.example`／`.env`：新增 `OPENAI_DEFAULT_MODEL=gpt-6-sol`、`OPENAI_REASONING_EFFORT=medium`。
+
+## 5. 驗收證據
+
+| 驗收項目 | 結果 |
+|---|---|
+| 後端 `py_compile` / import | PASS |
+| 前端 dev compile | PASS |
+| OpenAI Responses 實呼（`.env` key） | `gpt-6-sol` + medium 回 `OK` |
+| OpenAI 完整 UI 流程 | 503 張、506.6 秒、大綱 1684 字 |
+| OpenAI 繁體檢查 | 503 段；只屬於簡體的字元殘留 **0** |
+| 空白模型/思考強度 payload | `ai_model:null`、`reasoning_effort:null` |
+| 空白預設後端實測 | `Hello world` → `世界，你好`（gpt-6-sol / medium） |
+| 自訂模型 + 強度 payload | `gpt-6.2-astra` / `high` |
+| UI 金鑰空白 → `.env` | 請求 `api_key:""`、`whisper_api_key:""`，Whisper/翻譯成功 |
+| Groq Whisper | 成功，產生 `*.Chinese.srt` |
+| Gemini key | 輕量呼叫成功（未跑完整影片） |
+| OpenRouter key | 401（OpenAI endpoint）／402（OpenRouter 無額度），不可用 |
+| UI 導覽 | 桌面/手機固定，無水平滾動 |
+| 1080 下載/截圖 | 下載 1920×1080；FrameExtractor 1920×1080 |
+| 刪除 `.webm` | PASS |
+| 結果快取切換語言 | 失敗：`translate_to=ja` 仍回 zh-TW，未產 ja 檔 |
+
+## 6. 測試影片與結果
+
+| 影片 | 長度 | 設定 | 結果 |
+|---|---|---|---|
+| `jNQXAC9IVRw`（Me at the zoo） | 19s | 1080p / zh-TW / 多語 ja、zh-CN | 6 張；用於驗證幀、翻譯檔與多語 |
+| `8xd_zdGJXyQ`（Claude Ship） | 662s | 1080p / zh-TW / Ollama deepseek | 111 張、163.7 秒；語言快取切換失敗 |
+| `lnEpmSAwnkI`（Herdr 多 Agent） | 920s | 1080p / zh-TW / Ollama deepseek | 527 張、475.7 秒、大綱 860 字 |
+| `3ZVWhFI5bpw`（AI 終端 herdr） | 684s | 1080p / zh-TW / Groq Whisper + deepseek | 294 張、353.3 秒；部分簡體殘留 |
+| `mNNs0mKMlF4`（Claude 記憶系統） | 960s | 1080p / zh-TW / Groq Whisper + OpenAI gpt-6-sol medium | 503 張、506.6 秒、大綱 1684 字；0 個簡體殘留 |
+
+實際 App frame 多為 1280×720（`compress_frame` 上限）；下載與 FrameExtractor 本身可到 1920×1080。
+
+## 7. 已知問題與待辦
+
+| 問題 | 影響 | 建議 |
+|---|---|---|
+| 結果快取只認 `video_id + quality` | 切換語言/提供商/模型仍回舊結果 | 將 `translate_to` 等納入 key，或新增「只重跑翻譯」 |
+| Google Translate 429 靜默回原文 | 使用者誤以為翻譯成功 | 拋錯或標記未翻譯 |
+| `translate_batch()` 吞掉批次錯誤 | 模型失效時輸出原文、job 仍完成 | 錯誤上拋或記錄 per-batch 狀態 |
+| `compress_frame(max_width=1280)` | 1080 截圖仍是 1280 寬 | 依畫質傳入寬度或取消上限 |
+| Whisper 語言名稱（Chinese） | 部分模型只轉部分繁體 | 正規化語言代碼、OpenCC 確定性轉換 |
+| `/api/ai-providers` 佔位字串誤判 | 顯示已設定但實際無效 | 驗證金鑰格式或排除範例值 |
+| 重置設定未清 Whisper 狀態 | 舊金鑰/勾選可能被重新儲存 | 補齊 reset 欄位 |
+| `SlideViewer` currentSlide 未重置 | 切換歷史結果停在舊頁 | 監聽 result 變更重置 |
+| Ollama 模型清單 URL 硬寫 | 遠端後端失效 | 使用 `REACT_APP_API_URL` |
+| frame 檔名只含 video_id | 不同畫質互相覆寫 | 加 quality 或 result 目錄 |
+| production build 曾卡住 | 尚未乾淨 build | 停 dev server 後重跑 `npm run build` |
+
+## 8. 重現方式
+
+### 啟動
+
+```bash
+cd backend && uv sync && uv run python app.py
+cd frontend && npm install && npm start
+```
+
+### OpenAI UI 設定
+
+1. 輸入 YouTube URL。
+2. 畫質選 `1080p`。
+3. 翻譯語言選 `繁體中文`。
+4. 勾選「使用 AI 生成字幕」（若影片無字幕），選 Groq 或 OpenAI。
+5. 勾選「AI 翻譯 & 生成 AI 影片大綱」。
+6. AI 提供商選 OpenAI；模型留空使用 `OPENAI_DEFAULT_MODEL`，或輸入 `gpt-6-sol`。
+7. 思考強度選 `medium` 或留空使用 `OPENAI_REASONING_EFFORT`。
+8. API 金鑰留空使用 `.env`；填入則優先使用 UI 值。
+9. 開始處理。
+
+### API 快速檢查
+
+```bash
+# 影片資訊
+curl -X POST http://localhost:8000/api/video/info \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://youtu.be/mNNs0mKMlF4"}'
+
+# 確認 Ollama 可用模型（需 OLLAMA_CLOUD_ONLY=true）
+curl http://localhost:8000/api/ollama/models
+
+# 確認 OpenAI key / Responses API（請先 source .env）
+cd backend && uv run python -c "
+import os
+from dotenv import load_dotenv; load_dotenv('.env')
+from openai import OpenAI
+c=OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
+r=c.responses.create(model='gpt-6-sol', input='Reply OK only.', reasoning={'effort':'medium'}, max_output_tokens=50)
+print(r.output_text)
+"
+```
+
+## 9. 操作注意
+
+- **UI 金鑰優先於 `.env`**：`api_key or env_key`；UI 欄位空白才回退 `.env`。
+- 修改 `.env` 後需**重啟後端**，服務在 `__init__` 讀取金鑰。
+- Ollama `:cloud` 模型仍經由本機 daemon（預設 `http://localhost:11434`）；需先 `ollama signin`。
+- 同一影片想換語言時，現行版本需不同畫質或刪除歷史；不要只看 job `completed` 就以為已重新翻譯。
+- 後端 job 狀態只存在記憶體；重啟後要用歷史結果查詢。
+- `storage/` 為 gitignored；測試產物不會進 commit。
+
+## 10. 後續建議順序
+
+1. 修正結果快取 key（`translate_to` / 模型參數）。
+2. 修正 `translate_batch()` 錯誤處理，讓 Agent 能判斷模型失效。
+3. 調整 `compress_frame` 寬度，讓 1080p 真正輸出 1920 寬。
+4. Whisper 語言正規化 + OpenCC（中文→繁體）。
+5. 修正 provider 佔位誤判、重置設定、`currentSlide`、Ollama URL。
+6. 停 dev server 後重跑乾淨 production build。
