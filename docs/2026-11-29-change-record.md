@@ -285,7 +285,8 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 
   方法：ffmpeg 抽原生 PNG → Pillow LANCZOS 縮放 → `JPEG(quality=q, optimize=True)`。現況 `storage/` 為 521 MB（frames 165 MB、videos 355 MB）。
 - **真實驗證**：jNQ 以 1080p 處理，實際下載 1440×1080（片源限制），輸出 1440×1080、平均 121.3 KB，證明不放大。
-- **驗收抓到 wiring bug**：`app.py` 原本以實例呼叫 `frame_extractor.resolve_frame_width()`，造成 `AttributeError`、job failed；改為直接 import 後通過。單元測試未覆蓋 wiring，屬於測試缺口。
+- **驗收抓到 wiring bug**：`app.py` 原本以實例呼叫 `frame_extractor.resolve_frame_width()`，造成 `AttributeError`、job failed；改為直接 import 後通過。單元測試未覆蓋 wiring，屬於測試缺口（後續以 `frame_compression_settings()` seam 補上）。
+- **品質可調（後續）**：`FRAME_JPEG_QUALITY`（1–100，預設 85）由 `resolve_frame_quality()` 讀取，非法值回 85。實測 jNQ 1080p：q85 平均 121.3 KB／張、q80 平均 113.9 KB／張（低細節影片約 −6%；mNNs 約 −13%）。
 
 ## 5. 驗收證據
 

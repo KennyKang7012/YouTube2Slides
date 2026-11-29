@@ -14,6 +14,7 @@
 - Whisper 轉錄 sidecar `{video}.{lang}.whisper.json`：代碼形式檔名（`.zh.srt`）也能安全沿用；`backend/tests/test_whisper_marker.py` 7 項測試。
 - Whisper 字幕改用 `{video}.{lang}.whisper.srt` 後綴（A-lite），與 YouTube 字幕並存；`backend/tests/test_whisper_srt_suffix.py` 7 項測試。
 - 前端 jest 測試 9 項：`slideViewerKey()`、`getDefaultSettings()` 的 Whisper 欄位、Ollama 模型清單 URL。
+- `FRAME_JPEG_QUALITY`（1–100，預設 85）：影格 JPEG 品質可調；1080p 想省空間可設 80（503 張約 2.21 GB → 1.92 GB）。
 - 前端元件測試（RTL，5 項）：重置設定清 Whisper、取消確認不重置、選 Ollama 呼叫正確 URL、重新掛載頁碼重置、同結果重新渲染不重置。
 - devDependencies：`@testing-library/react`、`jest-dom`、`user-event`、`dom`；`src/setupTests.js` 補 jest-dom 與 `Element.scrollTo` stub。
 - `api.js` 匯出 `API_BASE_URL` 與 `getOllamaModelsUrl()`。
@@ -56,6 +57,7 @@
 | `d4a2470` | `fix/frontend-slide-reset-and-ollama-url` | 切換結果重置頁碼、重置設定清 Whisper、Ollama URL 跟隨設定、新增 9 項前端測試 |
 | `89e0a2f` | `test/frontend-component-tests` | 加入 RTL 元件測試 5 項（重置設定、取消確認、Ollama URL、頁碼重置） |
 | `907c1c5` | `fix/frame-width-by-quality` | 影格寬度依畫質輸出、1080p 真正 1920 寬、附 storage 量測 |
+| `b5c1012` | `feat/frame-quality-env` | `FRAME_JPEG_QUALITY` 環境變數、`frame_compression_settings()` seam、新增 14 項測試 |
 
 ## [2026-11-29]
 

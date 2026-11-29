@@ -44,6 +44,7 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（Ollama 除外，模�
 | `OLLAMA_BASE_URL` | Ollama daemon 位址（`:cloud` 模型也經由本機 daemon，預設 `http://localhost:11434`） |
 | `OLLAMA_CLOUD_ONLY` | 設為 `true` 時只列出/允許雲端模型（tag 含 `cloud`，如 `:cloud`、`:31b-cloud`）；embedding 模型一律排除 |
 | `OLLAMA_DEFAULT_MODEL` | API 未指定 `ai_model` 時的預設模型，例如 `deepseek-v4.1-flash:cloud` |
+| `FRAME_JPEG_QUALITY` | 影格 JPEG 品質 1–100，預設 `85`；1080p 輸出原生寬度後 storage 約 ×1.82，改 `80` 可降到約 ×1.59（503 張實測 2.21 GB → 1.92 GB）。非法值回退 85 |
 
 > API Key 也可以在 UI 上直接輸入，優先於環境變數。若伺服器已設定環境變數，UI 欄位可留空。
 > OpenAI 翻譯/大綱使用 **Responses API** 與 `gpt-6-sol`；思考強度可在 UI 選擇 `none / low / medium / high / xhigh / max`（預設 `medium`）。`gpt-4o` 等舊模型保留為 Legacy 選項，不會送出思考強度參數。
