@@ -1,6 +1,7 @@
 #!/bin/bash
 
 # YouTube 影片懶人觀看術 - 啟動腳本 (Linux/macOS)
+cd "$(dirname "$0")" || exit 1
 
 echo "===================================="
 echo "  YouTube 影片懶人觀看術"
@@ -10,7 +11,7 @@ echo ""
 # 檢查 uv
 if ! command -v uv &> /dev/null; then
     echo "[錯誤] 找不到 uv，請先安裝 uv"
-    echo "安裝方式: pip install uv"
+    echo "安裝方式: curl -LsSf https://astral.sh/uv/install.sh | sh"
     exit 1
 fi
 
@@ -21,19 +22,29 @@ if ! command -v node &> /dev/null; then
     exit 1
 fi
 
-# 檢查後端虛擬環境
-if [ ! -d "backend/.venv" ]; then
-    echo "[提示] 首次運行，正在初始化後端環境..."
-    cd backend
-    uv venv
-    cd ..
+# 檢查 ffmpeg（必要）
+if ! command -v ffmpeg &> /dev/null; then
+    echo "[錯誤] 找不到 ffmpeg，影片處理需要它"
+    echo "macOS: brew install ffmpeg"
+    echo "Ubuntu/Debian: sudo apt install ffmpeg"
+    exit 1
 fi
+
+# 初始化 / 同步後端環境
+cd backend || exit 1
+if [ ! -d ".venv" ]; then
+    echo "[提示] 首次運行，正在初始化後端環境..."
+    uv venv || exit 1
+fi
+echo "[設定] 同步後端依賴..."
+uv sync || { echo "[錯誤] uv sync 失敗"; exit 1; }
+cd ..
 
 # 檢查前端依賴
 if [ ! -d "frontend/node_modules" ]; then
     echo "[提示] 首次運行，正在安裝前端依賴..."
-    cd frontend
-    npm install
+    cd frontend || exit 1
+    npm install || { echo "[錯誤] npm install 失敗"; exit 1; }
     cd ..
 fi
 

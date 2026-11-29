@@ -261,7 +261,7 @@ def check_and_install_dependencies():
         print("請先安裝以下工具：\n")
 
         if 'Python' in missing_required:
-            print("  Python 3.9+")
+            print("  Python 3.11+")
             print("  下載: https://www.python.org/downloads/")
             print()
 
@@ -430,7 +430,14 @@ def start_services(ffmpeg_path=None):
 
 def main():
     """主函數"""
+    os.chdir(Path(__file__).resolve().parent)
     print_header()
+
+    if sys.version_info < (3, 11):
+        print(
+            f"[提示] 目前腳本使用 Python {sys.version_info.major}.{sys.version_info.minor}；"
+            "後端會由 uv 依 backend/.python-version 使用 Python 3.11。\n"
+        )
 
     try:
         # 檢查並安裝依賴
