@@ -115,7 +115,7 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（Ollama 除外，模�
 
 
 此腳本會自動完成:
-- ✅ 檢查 Python 3.11+ / Node.js / ffmpeg / uv
+- ✅ 檢查 Python / Node.js / ffmpeg / uv（Python 建議 3.11.x）
 - ✅ 建立 Python 虛擬環境，**每次啟動都執行 `uv sync`** 更新依賴
 - ✅ 啟動前後端服務器(port 8000;port 3000)
 - ✅ 自動開啟瀏覽器
@@ -165,7 +165,7 @@ python3 setup_and_start.py
 
 | 腳本 | 實際行為 |
 |---|---|
-| `setup_and_start.bat` | 檢查 Python 3.11+ / Node / ffmpeg / uv；**每次啟動執行 `uv sync`**；在兩個新視窗啟動前後端 |
+| `setup_and_start.bat` | 檢查 Python / Node / ffmpeg / uv（Python 建議 3.11.x）；**每次啟動執行 `uv sync`**；在兩個新視窗啟動前後端 |
 | `start.sh` | 切到專案根目錄；檢查 uv / Node / ffmpeg；**每次執行 `uv sync`**；缺少 `node_modules` 時 `npm install`；日誌寫入 `backend.log` / `frontend.log` |
 | `setup_and_start.py` | 跨平台；自動切到專案根目錄、檢查/安裝依賴、`uv venv` / `uv sync`、啟動前後端 |
 
