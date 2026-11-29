@@ -76,16 +76,25 @@ function Sidebar({ onSelectHistory, onGoHome, currentJobId }) {
       return;
     }
 
-    // Get videoId from result object or fallback to jobId
-    const videoId = item.videoId || (item.result && item.result.video_id) || item.jobId;
+    const getItemVideoId = (entry) =>
+      entry.videoId || (entry.result && entry.result.video_id) || entry.jobId;
+    const videoId = getItemVideoId(item);
 
     if (!videoId) {
       console.error('No video ID found in history item');
       return;
     }
 
+    // Backend DELETE is per video_id (all qualities), so remove all local
+    // history entries for the same video after a successful delete.
+    const matchingIndices = history
+      .map((entry, entryIndex) => ({ entry, entryIndex }))
+      .filter(({ entry }) => getItemVideoId(entry) === videoId)
+      .map(({ entryIndex }) => entryIndex)
+      .sort((a, b) => b - a);
+
     // Confirm deletion
-    if (!window.confirm(`確定要刪除「${item.title}」嗎？\n\n這將同時刪除本地儲存的影片和圖片檔案。`)) {
+    if (!window.confirm(`確定要刪除「${item.title}」嗎？\n\n這將刪除此影片所有畫質的結果、影片、字幕與截圖，並移除本地同影片的所有歷史項目。`)) {
       return;
     }
 
@@ -94,12 +103,10 @@ function Sidebar({ onSelectHistory, onGoHome, currentJobId }) {
       await deleteVideo(videoId);
       console.log('Video files deleted successfully');
 
-      // Delete from localStorage
-      if (deleteHistoryItemStorage(index)) {
-        const updatedHistory = getHistory();
-        setHistory(updatedHistory);
-        console.log('History item deleted successfully');
-      }
+      // Delete every local history entry for this video
+      matchingIndices.forEach((entryIndex) => deleteHistoryItemStorage(entryIndex));
+      setHistory(getHistory());
+      console.log('History items deleted successfully');
     } catch (error) {
       console.error('Failed to delete video files:', error);
       alert('刪除檔案失敗，請稍後再試');

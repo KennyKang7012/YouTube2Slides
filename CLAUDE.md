@@ -112,7 +112,7 @@ OLLAMA_DEFAULT_MODEL=... # API 未指定 ai_model 時的預設（UI 會送自己
 4. **Sidebar.js**: 歷史記錄側邊欄
    - 資料夾：新增（📁+）、重新命名（✏️）、刪除（項目移到未分類）、展開/收合
    - 拖放：項目拖到資料夾可移動；拖到「未分類」可移出；同一分類內拖曳可排序
-   - 刪除單一影片：呼叫 `DELETE /api/video/{video_id}`，刪除所有畫質與檔案；只移除該筆歷史，同影片其他歷史可能失效
+   - 刪除單一影片：呼叫 `DELETE /api/video/{video_id}`，刪除所有畫質與檔案，並移除同 `video_id` 的所有本地歷史
    - 清除全部：逐筆呼叫 DELETE，清空 localStorage `videoHistory` 與 `lastHistorySync`；**不刪資料夾定義**
 
 **工具函數** (`frontend/src/utils/`):
