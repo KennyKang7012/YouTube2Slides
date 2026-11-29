@@ -19,6 +19,7 @@ function SlideViewer({ result, onReset }) {
   const translated_subtitle = result?.translated_subtitle || null;
   const cache = result?.cache || null;
   const cacheSig = cache?.signature || {};
+  const translation = result?.translation || null;
   const frame = frames[currentSlide];
   const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 
@@ -255,6 +256,14 @@ function SlideViewer({ result, onReset }) {
             {cacheSig.ai_provider ? `｜${cacheSig.ai_provider}` : ''}
             {cacheSig.ai_model ? ` / ${cacheSig.ai_model}` : ''}
             {cacheSig.reasoning_effort ? ` / ${cacheSig.reasoning_effort}` : ''}
+          </p>
+        )}
+        {translation?.status === 'partial' && (
+          <p className="translation-warning">
+            ⚠️ 翻譯未完成：{translation.untranslated_count} 段保留原文
+            {translation.provider ? `（${translation.provider}）` : ''}
+            {translation.aborted ? '｜額度或金鑰問題，已停止重試' : ''}
+            ｜未寫入翻譯快取，下次會重試
           </p>
         )}
         <div className="header-actions">

@@ -225,6 +225,41 @@ def load_cached_translation(
         return None
 
 
+def invalidate_translation_meta(video_id: str, target_lang: str) -> None:
+    """翻譯失敗（部分或全部）時刪除 fingerprint，避免錯誤結果被當成快取重用。"""
+    if not target_lang:
+        return
+    meta_path = translation_meta_path(video_id, target_lang)
+    try:
+        meta_path.unlink(missing_ok=True)
+    except Exception as e:
+        print(f"[Cache] Failed to remove translation metadata: {e}")
+
+
+def is_partial_translation(result) -> bool:
+    """部分翻譯的結果不得當成完整快取命中，否則失敗內容會被永久固化。"""
+    if not isinstance(result, dict):
+        return False
+    translation = result.get("translation") or {}
+    return translation.get("status") == "partial"
+
+
+def translation_info_from_outcome(outcome, provider: str) -> dict:
+    """把 TranslationOutcome 轉成寫進結果 JSON 的 `translation` 欄位。"""
+    if not outcome.is_partial:
+        return {"provider": provider, "status": "complete"}
+    return {
+        "provider": provider,
+        "status": "partial",
+        "untranslated_count": outcome.untranslated_count,
+        "untranslated_indices": outcome.untranslated_indices,
+        # 只計算真的發出請求的批次；永久性錯誤後補記的「跳過」範圍不算。
+        "failed_batches": sum(1 for failure in outcome.failures if failure.attempts > 0),
+        "aborted": outcome.aborted,
+        "error": outcome.failures[0].error if outcome.failures else None,
+    }
+
+
 def write_translated_srt(path: str, segments, texts) -> None:
     with open(path, "w", encoding="utf-8") as f:
         for i, (seg, text) in enumerate(zip(segments, texts)):
@@ -244,7 +279,7 @@ def translate_subtitle_texts(
     progress_start: int = 68,
     progress_span: int = 4,
 ):
-    """Translate texts and return (texts, effective_provider)."""
+    """Translate texts and return (texts, effective_provider, translation_info)."""
 
     def translation_progress(percent):
         log_job_progress(
@@ -262,7 +297,7 @@ def translate_subtitle_texts(
                 progress=progress_start + 1,
                 message=f"使用 {request.ai_provider.value} 翻譯字幕...",
             )
-            translated = ai_translator.translate_batch(
+            outcome = ai_translator.translate_batch(
                 texts,
                 source_lang=source_lang,
                 target_lang=request.translate_to,
@@ -271,17 +306,47 @@ def translate_subtitle_texts(
                 api_key=request.api_key,
                 reasoning_effort=request.reasoning_effort.value if request.reasoning_effort else None,
             )
-            return translated, request.ai_provider.value
+            if outcome.is_partial:
+                log_job_progress(
+                    job_id,
+                    step="translate",
+                    progress=progress_start + progress_span,
+                    message=(
+                        f"AI 翻譯有 {outcome.untranslated_count} 段失敗，保留原文"
+                        "（未寫入翻譯快取，下次會重試）"
+                    ),
+                )
+            return (
+                outcome.texts,
+                request.ai_provider.value,
+                translation_info_from_outcome(outcome, request.ai_provider.value),
+            )
         except Exception as e:
             print(f"AI translation failed, falling back to Google Translate: {str(e)}")
+            log_job_progress(
+                job_id,
+                step="translate",
+                progress=progress_start + 1,
+                message=f"AI 翻譯失敗（{e}），改用 Google 翻譯...",
+            )
 
-    translated = translator.batch_translate(
+    outcome = translator.batch_translate(
         texts,
         source_lang=source_lang,
         target_lang=request.translate_to,
         progress_callback=translation_progress,
     )
-    return translated, "google"
+    if outcome.is_partial:
+        log_job_progress(
+            job_id,
+            step="translate",
+            progress=progress_start + progress_span,
+            message=(
+                f"Google 翻譯有 {outcome.untranslated_count} 段失敗，保留原文"
+                "（未寫入翻譯快取，下次會重試）"
+            ),
+        )
+    return outcome.texts, "google", translation_info_from_outcome(outcome, "google")
 
 
 def reprocess_translation_and_outline(
@@ -334,6 +399,7 @@ def reprocess_translation_and_outline(
 
     translated_texts = None
     translated_path = None
+    translation_info = None
     if request.translate_to:
         translated_path = str(
             SUBTITLE_DIR / f"{video_id}.{request.translate_to}.translated.srt"
@@ -354,7 +420,7 @@ def reprocess_translation_and_outline(
                 message="已載入快取翻譯，略過重新翻譯",
             )
         else:
-            translated_texts, provider_used = translate_subtitle_texts(
+            translated_texts, provider_used, translation_info = translate_subtitle_texts(
                 original_texts,
                 source_lang,
                 request,
@@ -363,12 +429,19 @@ def reprocess_translation_and_outline(
                 progress_span=10,
             )
             write_translated_srt(translated_path, segments, translated_texts)
-            write_translation_meta(video_id, request, source_lang, provider_used)
+            if translation_info["status"] == "partial":
+                invalidate_translation_meta(video_id, request.translate_to)
+            else:
+                write_translation_meta(video_id, request, source_lang, provider_used)
             log_job_progress(
                 job_id,
                 step="translate",
                 progress=82,
-                message="字幕翻譯完成",
+                message=(
+                    f"字幕翻譯部分失敗：{translation_info['untranslated_count']} 段保留原文"
+                    if translation_info["status"] == "partial"
+                    else "字幕翻譯完成"
+                ),
             )
     else:
         log_job_progress(
@@ -432,6 +505,7 @@ def reprocess_translation_and_outline(
     cached_result["ai_outline"] = ai_outline
     cached_result["ai_provider"] = ai_provider_used
     cached_result["translated_subtitle"] = translated_path
+    cached_result["translation"] = translation_info
     cached_result["processing_time"] = time.time() - start_time
     cache_info = {
         "mode": "partial",
@@ -645,7 +719,17 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
 
         if cached:
             cached_sig = cached.get("signature") or {}
-            if not request.force_retranslate and full_signature_matches(cached_sig, signature):
+            cached_result_for_check = cached.get("result") or {}
+            if is_partial_translation(cached_result_for_check):
+                print(
+                    f"[Cache] Previous result for {video_id} has untranslated segments; "
+                    "skipping full cache hit so translation can be retried"
+                )
+            if (
+                not request.force_retranslate
+                and full_signature_matches(cached_sig, signature)
+                and not is_partial_translation(cached_result_for_check)
+            ):
                 cached_result = cached.get("result") or {}
                 cached_result["cache"] = {
                     "mode": "cache",
@@ -883,6 +967,7 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
 
         translated_subtitle_texts = None
         translated_subtitle_path = None
+        translation_info = None
         if request.translate_to:
             translated_subtitle_path = str(
                 SUBTITLE_DIR / f"{video_id}.{request.translate_to}.translated.srt"
@@ -909,7 +994,7 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
                     progress=68,
                     message=f"翻譯字幕成 {request.translate_to}..."
                 )
-                translated_subtitle_texts, provider_used = translate_subtitle_texts(
+                translated_subtitle_texts, provider_used, translation_info = translate_subtitle_texts(
                     original_subtitle_texts,
                     primary_lang,
                     request,
@@ -920,14 +1005,21 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
                 write_translated_srt(
                     translated_subtitle_path, segments, translated_subtitle_texts
                 )
-                write_translation_meta(
-                    video_id, request, primary_lang, provider_used
-                )
+                if translation_info["status"] == "partial":
+                    invalidate_translation_meta(video_id, request.translate_to)
+                else:
+                    write_translation_meta(
+                        video_id, request, primary_lang, provider_used
+                    )
                 log_job_progress(
                     job_id,
                     step="translate",
                     progress=72,
-                    message="字幕翻譯完成"
+                    message=(
+                        f"字幕翻譯部分失敗：{translation_info['untranslated_count']} 段保留原文"
+                        if translation_info["status"] == "partial"
+                        else "字幕翻譯完成"
+                    )
                 )
         else:
             log_job_progress(
@@ -1063,6 +1155,7 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
             ai_outline=ai_outline,
             ai_provider=ai_provider_used,
             translated_subtitle=translated_subtitle_path,
+            translation=translation_info,
             cache=cache_info,
         )
 

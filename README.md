@@ -205,6 +205,13 @@ uv --version
 uv run python -c "import fastapi, yt_dlp; print('deps ok')"
 ```
 
+### 測試
+
+```bash
+cd backend
+uv run pytest -q    # 離線單元測試：打樁 provider，不需金鑰、不連網
+```
+
 `setup_and_start.bat` / `setup_and_start.py` 會自動執行 `uv venv`、`uv sync`、`uv run uvicorn`；上面的手動流程適合開發與除錯。
 
 ## API 端點

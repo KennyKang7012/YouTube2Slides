@@ -181,6 +181,24 @@ storage/                          # gitignored，由後端管理
 - 「清除全部」逐筆呼叫 DELETE，清空本地 `videoHistory` 與 `lastHistorySync`，但**保留資料夾定義**。
 - 若後端刪除失敗，會 alert 顯示失敗數量；本地歷史仍會清空。
 
+### 4.11 翻譯失敗處理（`fix/translate-batch-errors`）
+
+修正前：`translate_batch()` 每批 `except` 後把原文塞回結果；四個 provider 又在數量不符時整批換回原文；`app.py` 無條件寫入成功翻譯 metadata。結果是「翻譯完成」但內容是原文，且錯誤被快取固化。
+
+修正後：
+
+- 新增 `backend/services/translation_outcome.py`：`TranslationOutcome`（`texts` 長度必定等於輸入）、`BatchFailure`（失敗索引範圍、嘗試次數、錯誤訊息）、`run_with_retries()`。
+- `translate_batch()` 與 `translator.batch_translate()` 都改回傳 `TranslationOutcome`。
+- 重試策略：暫時性錯誤重試 3 次（退避 1s、2s）；`429`／`quota`／`rate limit`／`401`／`403`／金鑰未設定等判為永久性錯誤，**不重試**且中止剩餘批次（`aborted=True`），避免對額度已耗盡的服務連續請求。
+- provider 回傳數量不符 → 視為批次失敗（重試）；刪除 `_translate_with_openai/claude/gemini/ollama` 內四份重複的靜默回填。
+- `app.py`：`translate_subtitle_texts()` 回傳 `(texts, provider, translation_info)`；`partial` 時
+  - 結果 JSON 寫入 `translation`（`status`、`untranslated_count`、`untranslated_indices`、`failed_batches`、`aborted`、`error`）；`failed_batches` 只計算真的發出請求的批次，永久性錯誤後補記的「跳過」範圍不列入
+  - 刪除 `*.translated.meta.json`，下次請求會重新翻譯
+  - job 歷程顯示「字幕翻譯部分失敗：N 段保留原文」
+  - 完整結果快取不再把 `translation.status == "partial"` 當命中
+- `SlideViewer` 在標題下方顯示「⚠️ 翻譯未完成：N 段保留原文」；額度/金鑰錯誤另註「已停止重試」。
+- 前置設定錯誤（例如 Ollama 模型未指定）仍直接拋出，由 `app.py` 降級 Google，不受重試影響。
+
 ## 5. 驗收證據
 
 | 驗收項目 | 結果 |
@@ -219,6 +237,18 @@ storage/                          # gitignored，由後端管理
 | 完整重跑 stale frame | 先放置 `frame_9999_stale.jpg`，重跑後 stale 檔不存在、只剩當次 frame |
 | AI 字幕核取方塊 | 480p + Groq：`English.srt` 4 段、4 張；不勾時 `en.srt` 6 段、6 張 |
 | 單筆刪除本地歷史 | 兩筆同 `__testdel__` 測試記錄，刪一筆後兩筆皆移除；正式 jNQ 6 張保留 |
+| 翻譯失敗可重現（修正前） | 打樁 provider 拋 `429`：`translate_batch` 回原文、無例外、log 仍印 `Translation complete: 3/3` |
+| 翻譯數量不符可重現（修正前） | 打樁只回 1/3 筆：結果被補成 3 筆原文，僅有 `[WARNING]` |
+| `uv run pytest -q` | 26 passed（`backend/tests/`，離線；provider 打樁） |
+| 批次失敗語意 | 暫時性錯誤重試 3 次；`429` 只嘗試 1 次、`aborted=True`、剩餘批次不再呼叫 |
+| 部分失敗標記 | 失敗批次保留原文、`untranslated_indices` 正確、成功批次不受影響 |
+| `partial` 不進快取 | `is_partial_translation()` 為真時跳過完整快取命中；翻譯 metadata 被刪除 |
+| `POST /api/translate` | Google 失敗時改回 400（不再回傳原文）；前端無呼叫端 |
+| 真實 E2E：無效 OpenAI key | `jNQXAC9IVRw`（480p）job 完成；`translation.status=partial`、`untranslated_count=6`、`failed_batches=1`、`aborted=true`；job 歷程出現「AI 翻譯有 6 段失敗，保留原文」 |
+| 真實 E2E：partial 不被當快取 | 同參數第二次請求 `cache.mode` 仍為 `partial`，server log 出現 `skipping full cache hit so translation can be retried` |
+| 真實 E2E：不寫成功 metadata | `storage/subtitles/` 只有 `jNQXAC9IVRw.zh-TW.translated.srt`，沒有 `.translated.meta.json` |
+| 真實 E2E：UI 警告 | `SlideViewer` 顯示「⚠️ 翻譯未完成：6 段保留原文（openai）｜額度或金鑰問題，已停止重試｜未寫入翻譯快取，下次會重試」 |
+| 前端熱重載 | dev server 未重啟（pid 22424，16:45 啟動）；bundle 已包含 `translation-warning` 與新 JSX |
 
 ## 6. 測試影片與結果
 
@@ -237,8 +267,9 @@ storage/                          # gitignored，由後端管理
 | 問題 | 影響 | 建議 |
 |---|---|---|
 | 舊結果無 signature／舊翻譯無 metadata | 升級後第一次需完整重跑／重翻 | 已提供相容 fallback；可接受一次性成本 |
-| Google Translate 429 靜默回原文 | 使用者誤以為翻譯成功 | 拋錯或標記未翻譯 |
-| `translate_batch()` 吞掉批次錯誤 | 模型失效時輸出原文、job 仍完成 | 錯誤上拋或記錄 per-batch 狀態 |
+| `translate_subtitle_segments()` 仍吞錯 | 僅 `translate_srt_file()` 使用，目前無 API 呼叫端 | 若日後啟用需一併改用 `TranslationOutcome` |
+| 舊結果無 `translation` 欄位 | 修正前產生的 partial 結果仍會被當完整快取命中 | 用 `force_retranslate` 或清除快取 |
+| `partial` 會覆寫既有翻譯快取 | 先前成功的 `*.translated.srt` 被部分結果取代、metadata 刪除 | 刻意行為；需重跑翻譯才能恢復 |
 | `compress_frame(max_width=1280)` | 1080 截圖仍是 1280 寬 | 依畫質傳入寬度或取消上限 |
 | Whisper 語言名稱（Chinese） | 部分模型只轉部分繁體 | 正規化語言代碼、OpenCC 確定性轉換 |
 | `/api/ai-providers` 佔位字串誤判 | 顯示已設定但實際無效 | 驗證金鑰格式或排除範例值 |
@@ -311,8 +342,8 @@ print(r.output_text)
 
 ## 10. 後續建議順序
 
-1. 修正 `translate_batch()` 錯誤處理，讓 Agent 能判斷模型失效。
-2. 調整 `compress_frame` 寬度，讓 1080p 真正輸出 1920 寬。
-3. Whisper 語言正規化 + OpenCC（中文→繁體）。
-4. 修正 provider 佔位誤判、重置設定、`currentSlide`、Ollama URL。
-5. 停 dev server 後重跑乾淨 production build。
+1. 調整 `compress_frame` 寬度，讓 1080p 真正輸出 1920 寬。
+2. Whisper 語言正規化 + OpenCC（中文→繁體）。
+3. 修正 provider 佔位誤判、重置設定、`currentSlide`、Ollama URL。
+4. 停 dev server 後重跑乾淨 production build。
+5. 補 UI 端到端驗證：用無效金鑰觸發 `partial`，確認警告與「下次重試」行為。

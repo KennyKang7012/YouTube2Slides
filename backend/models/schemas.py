@@ -126,6 +126,7 @@ class ProcessVideoResponse(BaseModel):
     ai_outline: Optional[str] = None
     translated_subtitle: Optional[str] = None
     ai_provider: Optional[str] = None
+    translation: Optional[Dict] = None
     cache: Optional[Dict] = None
 
 
