@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import VideoInput from './VideoInput';
@@ -71,5 +71,66 @@ describe('Ollama 模型清單 URL（#7）', () => {
     await user.selectOptions(providerSelect, 'ollama');
 
     expect(fetchMock).toHaveBeenCalledWith(getOllamaModelsUrl());
+  });
+});
+
+describe('Ollama 模型競態（#8）', () => {
+  const URL_INPUT = /watch\?v=/;
+
+  const selectOllama = async (user) => {
+    await user.click(screen.getByRole('checkbox', { name: OUTLINE_LABEL }));
+    await user.selectOptions(whisperSection().querySelector('select'), 'ollama');
+  };
+
+  it('模型清單載入中時不允許送出', async () => {
+    const user = userEvent.setup();
+    const alertSpy = jest.spyOn(window, 'alert').mockImplementation(() => {});
+    jest.spyOn(global, 'fetch').mockReturnValue(new Promise(() => {}));
+    const onSubmit = jest.fn();
+
+    render(<VideoInput onSubmit={onSubmit} />);
+    await user.type(screen.getByPlaceholderText(URL_INPUT), 'https://youtu.be/jNQXAC9IVRw');
+    await selectOllama(user);
+    await user.click(screen.getByRole('button', { name: '開始處理影片' }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(alertSpy).toHaveBeenCalledWith(expect.stringMatching(/載入中/));
+  });
+
+  it('清單載入後送出第一個可用模型', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(window, 'alert').mockImplementation(() => {});
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue({ json: async () => ({ models: [{ name: 'qwen3:cloud' }] }) });
+    const onSubmit = jest.fn();
+
+    render(<VideoInput onSubmit={onSubmit} />);
+    await user.type(screen.getByPlaceholderText(URL_INPUT), 'https://youtu.be/jNQXAC9IVRw');
+    await selectOllama(user);
+    await waitFor(() => {
+      const modelSelect = whisperSection().querySelectorAll('select')[1];
+      expect(modelSelect.value).toBe('qwen3:cloud');
+    });
+    await user.click(screen.getByRole('button', { name: '開始處理影片' }));
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ ai_provider: 'ollama', ai_model: 'qwen3:cloud' })
+    );
+  });
+
+  it('沒有可用模型時不接受送出', async () => {
+    const user = userEvent.setup();
+    const alertSpy = jest.spyOn(window, 'alert').mockImplementation(() => {});
+    jest.spyOn(global, 'fetch').mockResolvedValue({ json: async () => ({ models: [] }) });
+    const onSubmit = jest.fn();
+
+    render(<VideoInput onSubmit={onSubmit} />);
+    await user.type(screen.getByPlaceholderText(URL_INPUT), 'https://youtu.be/jNQXAC9IVRw');
+    await selectOllama(user);
+    await user.click(screen.getByRole('button', { name: '開始處理影片' }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(alertSpy).toHaveBeenCalledWith(expect.stringMatching(/未偵測到可用的 Ollama 模型/));
   });
 });

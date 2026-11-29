@@ -39,6 +39,7 @@
 - Whisper 語言名稱（`Chinese`）被當成 `source_lang` 與檔名：正規化為 ISO 639-1（`zh`），字幕檔改為 `{video}.zh.srt`。
 - `deep_translator` 不接受 `Chinese`／裸 `zh`，導致 Whisper 中文影片的 Google 退路必定失敗：`translate_text()` 現在把 `zh` 映射為 `zh-CN`。
 - 舊命名（`.Chinese.srt` 等語言名稱形式）的 Whisper 字幕會被沿用，不再因改名重複轉錄。
+- 選 Ollama 時若模型清單載入中、沒有可用模型、或模型不在清單內，送出會被擋下並提示，不再送 `ai_model:null` 或前一個 provider 的模型名。
 
 ### Removed
 
@@ -60,6 +61,7 @@
 | `e68a1bc` | `chore/clear-lint-warnings` | 清除 ProcessingStatus 未使用變數、CI build 可通過、新增 3 項測試 |
 | `692e72b` | `docs/translate-endpoint-errors` | README 補 `/api/translate` 400 行為與語言規則 |
 | `3365a68` | `feat/translation-retry-config` | 重試次數／退避可配置、新增 27 項測試 |
+| `999b0d6` | `fix/ollama-model-race` | Ollama 清單未載入完成時擋下送出、新增 3 項元件測試 |
 
 ## [2026-11-29]
 

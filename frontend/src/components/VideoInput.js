@@ -82,6 +82,24 @@ function VideoInput({ onSubmit }) {
       return;
     }
 
+    // Ollama 的模型清單是非同步載入的：清單還沒回來就送出，會把空值或前一個
+    // provider 的模型名送給後端，導致顯示與實際使用的模型不一致（#8）。
+    if (generateOutline && aiProvider === 'ollama') {
+      if (loadingOllamaModels) {
+        alert('Ollama 模型清單載入中，請稍候再送出');
+        return;
+      }
+      const availableModels = ollamaModels.map((model) => model.name);
+      if (availableModels.length === 0) {
+        alert('未偵測到可用的 Ollama 模型，請確認 Ollama 已啟動與 OLLAMA_CLOUD_ONLY 設定');
+        return;
+      }
+      if (!aiModel || !availableModels.includes(aiModel)) {
+        alert('請先選擇可用的 Ollama 模型');
+        return;
+      }
+    }
+
     // Save current settings
     const currentSettings = {
       quality,
