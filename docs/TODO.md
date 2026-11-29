@@ -16,7 +16,7 @@
 | ⏸ | 14 | 翻譯輸出套 OpenCC（L2） | P2 |
 | ⏸ | 15 | 原始字幕套 OpenCC 另存（L3） | P2 |
 | ✅ | 16 | 代碼形式的 Whisper 字幕不自動沿用 | P2 |
-| ⬜ | 17 | Whisper 輸出與 YouTube 字幕同名覆寫（`.en.srt`） | P1 |
+| ✅ | 17 | Whisper 輸出與 YouTube 字幕同名覆寫（`.en.srt`） | P1 |
 | ⬜ | 4 | `compress_frame` 固定 1280 寬上限 | P2 |
 | ⬜ | 5 | 切換歷史結果時 `currentSlide` 不重置 | P2 |
 | ⬜ | 6 | 「重置設定」漏清 Whisper 三欄 | P2 |
@@ -202,16 +202,36 @@
   - 沒有 sidecar 但確實是 Whisper 產生的舊 `.zh.srt` 仍會被忽略（一次性重轉）。
   - 相關的新風險見 #17。
 
-### 17. Whisper 輸出與 YouTube 字幕同名覆寫 — ⬜
+### 17. Whisper 輸出與 YouTube 字幕同名覆寫 — ✅ 完成（A-lite，`fix/whisper-srt-suffix`）
 
 - **發現時機**：#16 實測時，英文影片的 Whisper 輸出被正規化成 `en`，寫入 `{video}.en.srt`，與 YouTube 下載的 `.en.srt` **同一個路徑**，直接覆寫。
-- **影響**：
-  - 先下載 YouTube 字幕、再開 Whisper 的使用者，YouTube 字幕被 Whisper 版本取代（內容相近但時間軸、斷句不同）。
-  - 反向亦然：同一路徑只有一份檔案，無法同時保留兩種來源；sidecar 標記只覆蓋 `.whisper.json`，不影響被覆寫的 `.srt`。
-  - `subtitles` key 相同（`en`），結果 JSON 看起來正常，問題不易察覺。
-- **建議（需決策）**：
-  - A. Whisper 另存 `{video}.{lang}.whisper.srt`，翻譯來源優先使用 Whisper 版；檔案命名可區分來源。
-  - B. Whisper 目錄分離（`storage/subtitles/whisper/`），沿用與刪除邏輯跟著調整。
-  - C. 不改命名，但在覆寫前偵測既有 YouTube 字幕並提示／備份。
-- **風險**：改命名會再次影響沿用邏輯（#16 的 sidecar 要跟著改）、舊結果路徑與翻譯快取；需一次性遷移。
-- **驗證**：先下載 YouTube 字幕 → 勾 Whisper 執行 → 確認兩份檔案並存、來源可辨；翻譯使用預期版本。
+- **決定**：採 **A-lite** —— 只讓「新產出」的 Whisper 字幕使用 `{video}.{lang}.whisper.srt`；舊檔（`{lang}.srt`、`{語言名稱}.srt`）**不移除、不搬移**，沿用邏輯繼續支援。
+
+**方案比較（保留供未來參考）**
+
+| 方案 | 優點 | 副作用 |
+|---|---|---|
+| **A-lite（採用）** | 路徑不變、既有 5 筆結果全部不受影響、前端 0 改動、刪除 glob 已涵蓋 | 同一語言會有兩份字幕檔；檔名解析多一段 |
+| B 目錄分離（`subtitles/whisper/`） | 來源分層最乾淨，可移除 sidecar | 舊結果路徑全失效（下載字幕 404、partial 重跑退化成完整重跑）、刪除需遞迴、翻譯檔位置要重定、遷移成本高 |
+
+**實作**
+
+- `save_transcription_as_srt()` 改存 `{video}.{lang}.whisper.srt`。
+- `find_reusable_whisper_transcript()`：先找 `.whisper.srt`，找不到才退回同日錄的 `.srt`（PR #9／#10 舊檔）；provider 仍由 sidecar 驗證。
+- 刪除流程不需改（`{video}*.srt` 已涵蓋 `.whisper.srt`），sidecar 已在清理清單。
+- 新增 7 項測試（`test_whisper_srt_suffix.py`），全套 **86 passed**。
+
+**兩項副作用（長期追蹤）**
+
+1. **同一語言會存在兩份字幕**：`{video}.en.srt`（YouTube）與 `{video}.en.whisper.srt`（Whisper）。磁碟增量為 KB 級；`DELETE /api/video/{id}` 的 glob 會一併清理；手動整理時要記得兩種命名都存在。
+2. **翻譯檔仍不分來源**：`{video}.{target}.translated.srt` 只有一份，YouTube 版與 Whisper 版翻同一目標語言會互相覆寫；翻譯 metadata 因 `source_lang` 不同會觸發重翻。若要同時保留兩份翻譯，需另開項目（把來源納入檔名或目錄）。
+
+**驗證（playwright-cli，UI 實測）**
+
+1. 1080p + Groq Whisper（金鑰留空用 `.env`）→ 產生 `.en.whisper.srt` + `.en.whisper.json`；既有 `.en.srt` 的 md5 前後皆為 `cecd400d…`，**未被覆寫**。
+2. 720p + 無效 Groq 金鑰 → 訊息 `沿用既有 Whisper 字幕 (en／jNQXAC9IVRw.en.whisper.srt)`，job 完成；證明未呼叫 Whisper API，且優先採用 `.whisper.srt`。
+
+**殘留風險**
+
+- 舊 `.srt` 與 `.whisper.srt` 並存時，若使用者手動刪掉 sidecar，沿用會失效並重新轉錄。
+- `find_legacy_whisper_transcript()` 的語言名稱形式（`.Chinese.srt`）仍無 provider 資訊，沿用時無法驗證來源。

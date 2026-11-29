@@ -306,8 +306,20 @@ def find_reusable_whisper_transcript(video_id: str, provider: str):
         language = normalize_language(parts[1])
         if language == "auto":
             continue
-        srt_path = SUBTITLE_DIR / f"{video_id}.{parts[1]}.srt"
-        if not srt_path.exists():
+        # 新命名為 `{video}.{lang}.whisper.srt`；PR #9／#10 產生的舊檔是
+        # `{video}.{lang}.srt`，保留相容（A-lite：舊檔不移除、不搬移）。
+        srt_path = next(
+            (
+                candidate
+                for candidate in (
+                    SUBTITLE_DIR / f"{video_id}.{parts[1]}.whisper.srt",
+                    SUBTITLE_DIR / f"{video_id}.{parts[1]}.srt",
+                )
+                if candidate.exists()
+            ),
+            None,
+        )
+        if srt_path is None:
             continue
         try:
             marker_data = json.loads(marker.read_text(encoding="utf-8"))

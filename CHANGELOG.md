@@ -12,6 +12,11 @@
 - `backend/services/language_codes.py`：`normalize_language()`、`to_google_source()`、`is_language_code_like()`。
 - `backend/tests/test_language_codes.py`、`test_whisper_transcript_reuse.py`：15 項語言正規化與舊檔沿用測試。
 - Whisper 轉錄 sidecar `{video}.{lang}.whisper.json`：代碼形式檔名（`.zh.srt`）也能安全沿用；`backend/tests/test_whisper_marker.py` 7 項測試。
+- Whisper 字幕改用 `{video}.{lang}.whisper.srt` 後綴（A-lite），與 YouTube 字幕並存；`backend/tests/test_whisper_srt_suffix.py` 7 項測試。
+
+### Fixed
+
+- Whisper 輸出與 YouTube 字幕同名（`.en.srt`）互相覆寫：新產出改存 `.whisper.srt`；舊檔保留供沿用（`docs/TODO.md` #17）。
 - CLAUDE.md 新增「開發流程（每次修改都適用）」：先開分支、先寫測試、改完必跑 `uv run pytest -q`、文件與 TODO 同步。
 
 ### Fixed
@@ -36,6 +41,7 @@
 | `26dcc34` | `fix/legacy-translation-cache` | 舊翻譯結果不再當完整快取、metadata 版本升級、移除死路徑、新增 12 項測試 |
 | `e0c0061` | `fix/whisper-language-normalization` | Whisper 語言正規化、Google `zh-CN` 映射、舊命名字幕沿用、新增 15 項測試 |
 | `34da752` | `fix/whisper-transcript-reuse-marker` | Whisper sidecar 標記、代碼形式檔名可沿用、刪除同步清理、新增 7 項測試 |
+| `6729b16` | `fix/whisper-srt-suffix` | Whisper 字幕改 `.whisper.srt`（A-lite）、避免覆寫 YouTube 字幕、新增 7 項測試 |
 
 ## [2026-11-29]
 
