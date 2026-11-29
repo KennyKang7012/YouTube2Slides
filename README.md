@@ -279,6 +279,30 @@ Content-Type: application/json
 }
 ```
 
+成功時回應 `200`：
+
+```json
+{
+  "original_text": "Hello world",
+  "translated_text": "世界，你好",
+  "source_lang": "en",
+  "target_lang": "zh-TW"
+}
+```
+
+**錯誤行為**：這是單次 Google 翻譯呼叫（不經 AI provider、不做重試），失敗時回 `400`，`detail` 帶原始錯誤，**不會靜默回傳原文**：
+
+| 情況 | 狀態 | `detail` 範例 |
+|---|---|---|
+| Google 額度用盡（429） | 400 | `Server Error: You made too many requests to the server...` |
+| 不支援的目標語言 | 400 | `xx-nope --> No support for the provided language.` |
+
+**語言參數**：
+
+- `source_lang` 可填 ISO 639-1 代碼或語言名稱（`en`／`English`）。中文會正規化為 `zh` 再映射成 `zh-CN`（`deep_translator` 不接受裸 `zh`／`Chinese`）。
+- `target_lang` 必須是 `deep_translator` 支援的代碼，例如 `zh-TW`、`zh-CN`、`ja`、`en`；填語言名稱不一定會被接受。
+- 此端點與批次字幕翻譯共用同一個 Google 額度，前端目前沒有呼叫端。
+
 ### 獲取支援語言
 ```http
 GET /api/languages
