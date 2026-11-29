@@ -209,7 +209,9 @@ def check_and_install_dependencies():
 
     # 檢查 Python (應該已經有，因為正在運行這個腳本)
     if check_command('python') or check_command('python3'):
-        print("✓ Python 已安裝")
+        print(f"✓ Python 已安裝（{platform.python_version()}）")
+        print("[建議] 使用 Python 3.11.x；後端會由 uv 依 backend/.python-version 建立 3.11 環境")
+        print("       實測版本為 3.11.12；3.12+ 尚未驗證")
     else:
         print("✗ 找不到 Python")
         missing_required.append('Python')

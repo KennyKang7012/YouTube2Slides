@@ -26,6 +26,7 @@ if %errorlevel% neq 0 (
 ) else (
     for /f "tokens=*" %%i in ('where python') do echo [OK] Python found: %%i
     for /f "tokens=*" %%i in ('python --version') do echo [OK] Version: %%i
+    echo [INFO] Recommended Python: 3.11.x (backend/.python-version; tested 3.11.12)
 )
 echo.
 

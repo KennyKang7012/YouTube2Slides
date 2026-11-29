@@ -15,6 +15,9 @@ if ! command -v uv &> /dev/null; then
     exit 1
 fi
 
+# Python 版本提示（實際版本由 uv 依 .python-version 決定）
+echo "[資訊] 後端建議 Python 3.11.x（backend/.python-version：$(cat backend/.python-version 2>/dev/null || echo 3.11)；實測 3.11.12）"
+
 # 檢查 Node.js
 if ! command -v node &> /dev/null; then
     echo "[錯誤] 找不到 Node.js，請先安裝 Node.js"

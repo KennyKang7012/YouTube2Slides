@@ -30,7 +30,7 @@
 | 項目 | 版本／設定 |
 |---|---|
 | OS | Windows 11 Pro 10.0.26300 |
-| Python | 3.11.12（uv 管理） |
+| Python | 3.11.12（uv 管理；建議 3.11.x，3.12+ 未驗證） |
 | uv | 0.6.16 |
 | Node / npm | 24.22.1 / 12.2.1 |
 | ffmpeg | 8.1.1-full_build |
@@ -103,7 +103,9 @@
 - `setup_and_start.py`：
   - 啟動時 `chdir` 到專案根目錄。
   - Python 版本提示改為 3.11+；若腳本本身低於 3.11 會提示後端仍由 uv 使用 3.11。
+  - 執行時印出實際 Python 版本，並提醒**建議 3.11.x**（實測 3.11.12；3.12+ 未驗證）。
   - 既有 `.venv` 會執行 `uv sync --no-install-project` 更新依賴。
+- `start.sh` 與 `.bat` 啟動時也會顯示建議 Python 3.11.x。
 - README/CLAUDE 補上 Windows／macOS 一鍵腳本入口與手動 uv 指令。
 
 ### 4.7 OpenAI Responses API

@@ -15,7 +15,7 @@ YouTube2Slides 是一個將 YouTube 影片轉換為靜態可讀投影片的 Web 
 
 本專案使用 **uv** 作為 Python 套件管理工具：
 
-- **Python 版本**: `backend/.python-version`（3.11）
+- **Python 版本**: `backend/.python-version`（3.11；建議 3.11.x，實測 3.11.12；3.12+ 未驗證）
 - **依賴鎖定**: `backend/uv.lock`
 - **安裝套件**: `uv add <package-name>`
 - **執行 Python 程式**: `uv run python <script.py>`

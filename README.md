@@ -60,6 +60,7 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（Ollama 除外，模�
 1. **安裝 Python 3.11+**
    - [下載連結](https://www.python.org/downloads/)
    - 安裝時請勾選 **「Add Python to PATH」**
+   - **建議使用 Python 3.11.x**（本專案以 `backend/.python-version` 指定 3.11；實測 3.11.12；3.12+ 尚未驗證）
 
 
 2. **安裝 Node.js 16+**
@@ -132,6 +133,7 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（Ollama 除外，模�
 1. **安裝 Python 3.11+、Node.js 16+、ffmpeg**
    - macOS: `brew install python node ffmpeg`
    - Ubuntu/Debian: `sudo apt install python3 nodejs npm ffmpeg`
+   - **建議使用 Python 3.11.x**；本專案以 `backend/.python-version` 指定 3.11，uv 會建立 3.11 環境（必要時 `uv python install 3.11`），3.12+ 尚未驗證
 
 2. **安裝 uv**
    ```bash
@@ -152,7 +154,7 @@ python3 setup_and_start.py
 
 ## 🧰 手動啟動（uv，開發者）
 
-後端使用 **uv** 管理 Python 3.11 環境；`backend/.python-version` 指定 Python 版本，`backend/pyproject.toml` 與 `backend/uv.lock` 鎖定依賴。
+後端使用 **uv** 管理 Python 3.11 環境；`backend/.python-version` 指定 Python 版本（建議 3.11.x，實測 3.11.12），`backend/pyproject.toml` 與 `backend/uv.lock` 鎖定依賴。
 
 ### 一鍵腳本
 
@@ -168,7 +170,7 @@ python3 setup_and_start.py
 | `setup_and_start.py` | 跨平台；自動切到專案根目錄、檢查/安裝依賴、`uv venv` / `uv sync`、啟動前後端 |
 
 - **ffmpeg 是必要項目**，缺少時腳本會停止並提示安裝方式。
-- 後端由 uv 依 `backend/.python-version` 使用 Python 3.11；依賴由 `backend/uv.lock` 鎖定。
+- 後端由 uv 依 `backend/.python-version` 使用 Python 3.11；**建議 3.11.x**（實測 3.11.12，3.12+ 未驗證）；依賴由 `backend/uv.lock` 鎖定。
 - Windows 可直接雙擊 `.bat`；macOS/Linux 建議 `chmod +x start.sh` 後執行 `./start.sh`。
 
 ### 後端
