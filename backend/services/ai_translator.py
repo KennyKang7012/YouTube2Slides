@@ -39,6 +39,7 @@ class AITranslationService:
         # Language name mapping
         lang_names = {
             'en': 'English',
+            'zh': 'Chinese',
             'zh-TW': 'Traditional Chinese (繁體中文)',
             'zh-CN': 'Simplified Chinese (简体中文)',
             'ja': 'Japanese (日本語)',

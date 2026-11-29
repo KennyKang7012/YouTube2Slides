@@ -5,6 +5,7 @@ from deep_translator import GoogleTranslator
 from typing import List, Dict
 import time
 
+from services.language_codes import to_google_source
 from services.translation_outcome import (
     BatchFailure,
     TranslationOutcome,
@@ -54,7 +55,9 @@ class TranslationService:
         if not text.strip():
             return text
 
-        translator = GoogleTranslator(source=source_lang, target=target_lang)
+        translator = GoogleTranslator(
+            source=to_google_source(source_lang), target=target_lang
+        )
         return translator.translate(text)
 
     def batch_translate(
