@@ -40,6 +40,7 @@
 - `deep_translator` 不接受 `Chinese`／裸 `zh`，導致 Whisper 中文影片的 Google 退路必定失敗：`translate_text()` 現在把 `zh` 映射為 `zh-CN`。
 - 舊命名（`.Chinese.srt` 等語言名稱形式）的 Whisper 字幕會被沿用，不再因改名重複轉錄。
 - 選 Ollama 時若模型清單載入中、沒有可用模型、或模型不在清單內，送出會被擋下並提示，不再送 `ai_model:null` 或前一個 provider 的模型名。
+- `/api/ai-providers` 不再把 `.env` 的佔位字串（`your_*_key_here`、`changeme` 等）算成已設定；不強制檢查 key 前綴，避免自架 gateway 的自訂 key 被誤判。
 
 ### Removed
 
@@ -62,6 +63,7 @@
 | `692e72b` | `docs/translate-endpoint-errors` | README 補 `/api/translate` 400 行為與語言規則 |
 | `3365a68` | `feat/translation-retry-config` | 重試次數／退避可配置、新增 27 項測試 |
 | `999b0d6` | `fix/ollama-model-race` | Ollama 清單未載入完成時擋下送出、新增 3 項元件測試 |
+| `e4cdce0` | `fix/provider-placeholder-detection` | 排除 `.env` 佔位字串、不強制 key 前綴、新增 22 項測試 |
 
 ## [2026-11-29]
 
