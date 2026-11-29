@@ -19,9 +19,11 @@
 | `d88f2b6` | `fix/youtube-quality-and-nav` | 1080p 下載降質、Whisper 422、導覽跳動、yt-dlp 升級、1080 截圖 map |
 | `729a925` | `fix/youtube-quality-and-nav` | Ollama 雲端模型設定與過濾、`.gitignore` |
 | `b38ee39` | `feat/openai-responses-gpt6` | OpenAI Responses API、`gpt-6-sol`、思考強度、UI 自由輸入與環境預設 |
+| `13c1b8d` | `feat/openai-responses-gpt6` | 提高 `openai` 最低版本至 2.37.0 |
+| `9534e0d` | `feat/openai-responses-gpt6` | 新增 CHANGELOG 與本紀錄 |
 
 `feat/openai-responses-gpt6` 目前包含前兩個 commit 作為祖先。  
-本紀錄與 `CHANGELOG.md` 為文件變更，commit 另行建立。
+本紀錄與 `CHANGELOG.md` 收錄於 `9534e0d`（docs）；後續修正見 `git log`。
 
 ## 3. 測試環境
 
@@ -40,7 +42,7 @@
 
 `.env` 金鑰狀態（只記存在與否，不記值）：
 
-- `OPENAI_API_KEY`：真 `sk-proj-...`
+- `OPENAI_API_KEY`：真值（已驗證；不在文件記錄內容）
 - `GEMINI_API_KEY`：真值，輕量呼叫成功
 - `GROQ_API_KEY`：真值，Whisper 成功
 - `ANTHROPIC_API_KEY`：仍是 `.env.example` 佔位字串
