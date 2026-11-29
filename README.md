@@ -44,6 +44,8 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（Ollama 除外，模�
 | `OLLAMA_BASE_URL` | Ollama daemon 位址（`:cloud` 模型也經由本機 daemon，預設 `http://localhost:11434`） |
 | `OLLAMA_CLOUD_ONLY` | 設為 `true` 時只列出/允許雲端模型（tag 含 `cloud`，如 `:cloud`、`:31b-cloud`）；embedding 模型一律排除 |
 | `OLLAMA_DEFAULT_MODEL` | API 未指定 `ai_model` 時的預設模型，例如 `deepseek-v4.1-flash:cloud` |
+| `TRANSLATION_MAX_ATTEMPTS` | 翻譯暫時性錯誤的重試次數（1–10，預設 `3`）；永久性錯誤（429／401／403）不重試並中止剩餘批次 |
+| `TRANSLATION_RETRY_BACKOFF` | 重試退避秒數，逗號分隔（每個 0–60，預設 `1,2`）；非法值回退預設 |
 | `FRAME_JPEG_QUALITY` | 影格 JPEG 品質 1–100，預設 `85`；1080p 輸出原生寬度後 storage 約 ×1.82，改 `80` 可降到約 ×1.59（503 張實測 2.21 GB → 1.92 GB）。非法值回退 85 |
 
 > API Key 也可以在 UI 上直接輸入，優先於環境變數。若伺服器已設定環境變數，UI 欄位可留空。

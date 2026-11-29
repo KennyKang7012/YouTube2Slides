@@ -21,9 +21,13 @@
 
 ### Changed
 
-- Production build 已驗證：`npm run build` 20 秒、938 KB，產物可正常載入並呼叫 API（新 origin 下同步到 5 筆歷史）。
+- Production build 已驗證：`npm run build` 20 秒、938 KB，產物可正常載入並呼叫 API（新 origin 下同步到 5 筆歷史）；`CI=true npm run build` 亦可通過。
+- `TRANSLATION_MAX_ATTEMPTS`（1–10，預設 3）與 `TRANSLATION_RETRY_BACKOFF`（逗號分隔秒數，0–60，預設 `1,2`）：翻譯暫時性錯誤的重試策略可調；非法值回退預設，永久性錯誤仍不重試。
+- `TRANSLATION_META_VERSION` 由 1 升到 2：版本 1 的翻譯 metadata 一律失效，升級後第一次請求會重翻一次。
+- 完整快取命中判斷集中到 `should_serve_full_cache()`；沒有 `translation` 欄位的舊結果不再被當完整快取命中，改走 partial 重跑翻譯。
 - README 補上 `/api/translate` 的成功／錯誤行為（400 與 `detail`）、語言代碼規則與共用 Google 額度的說明。
 - 清除 `ProcessingStatus.js` 的 eslint 未使用變數（`useMemo`、`formatTimestamp`、`PROCESSING_STEPS`、`currentStepLabel`）；`CI=true npm run build` 現在可通過。新增 `ProcessingStatus.test.js` 3 項，前端測試 17 passed。
+- CLAUDE.md 新增「開發流程（每次修改都適用）」：先開分支、先寫測試、改完必跑 `uv run pytest -q`、文件與 TODO 同步。
 
 ### Fixed
 
@@ -31,22 +35,10 @@
 - 切換歷史結果時 `currentSlide` 停在上一支影片的位置：`SlideViewer` 改用 `slideViewerKey()` 重新掛載。
 - 「重置設定」未清 `useAiTranscription`／`whisperProvider`／`whisperApiKey`。
 - `VideoInput.js` 取得 Ollama 模型清單硬寫 `http://localhost:8000`，改為跟隨 `REACT_APP_API_URL`。
-
-### Fixed
-
 - Whisper 輸出與 YouTube 字幕同名（`.en.srt`）互相覆寫：新產出改存 `.whisper.srt`；舊檔保留供沿用（`docs/TODO.md` #17）。
-- CLAUDE.md 新增「開發流程（每次修改都適用）」：先開分支、先寫測試、改完必跑 `uv run pytest -q`、文件與 TODO 同步。
-
-### Fixed
-
 - Whisper 語言名稱（`Chinese`）被當成 `source_lang` 與檔名：正規化為 ISO 639-1（`zh`），字幕檔改為 `{video}.zh.srt`。
 - `deep_translator` 不接受 `Chinese`／裸 `zh`，導致 Whisper 中文影片的 Google 退路必定失敗：`translate_text()` 現在把 `zh` 映射為 `zh-CN`。
 - 舊命名（`.Chinese.srt` 等語言名稱形式）的 Whisper 字幕會被沿用，不再因改名重複轉錄。
-
-### Changed
-
-- `TRANSLATION_META_VERSION` 由 1 升到 2：版本 1 的翻譯 metadata 一律失效，升級後第一次請求會重翻一次。
-- 完整快取命中判斷集中到 `should_serve_full_cache()`；沒有 `translation` 欄位的舊結果不再被當完整快取命中，改走 partial 重跑翻譯。
 
 ### Removed
 
@@ -65,6 +57,9 @@
 | `907c1c5` | `fix/frame-width-by-quality` | 影格寬度依畫質輸出、1080p 真正 1920 寬、附 storage 量測 |
 | `b5c1012` | `feat/frame-quality-env` | `FRAME_JPEG_QUALITY` 環境變數、`frame_compression_settings()` seam、新增 14 項測試 |
 | `4c68df8` | `chore/production-build-verification` | Production build 驗證（20 秒、938 KB）、產物 smoke test、新增 #18 lint 待辦 |
+| `e68a1bc` | `chore/clear-lint-warnings` | 清除 ProcessingStatus 未使用變數、CI build 可通過、新增 3 項測試 |
+| `692e72b` | `docs/translate-endpoint-errors` | README 補 `/api/translate` 400 行為與語言規則 |
+| `3365a68` | `feat/translation-retry-config` | 重試次數／退避可配置、新增 27 項測試 |
 
 ## [2026-11-29]
 

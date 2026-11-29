@@ -68,6 +68,8 @@ OLLAMA_BASE_URL=...      # Ollama daemon（:cloud 也走這裡，預設 http://l
 OLLAMA_CLOUD_ONLY=true   # 只允許雲端模型（tag 含 cloud）；embedding 一律排除
 OLLAMA_DEFAULT_MODEL=... # API 未指定 ai_model 時的預設（UI 會送自己的選擇）
 FRAME_JPEG_QUALITY=85    # 影格 JPEG 品質（1-100）；1080p storage 取捨，80 約 ×1.59
+TRANSLATION_MAX_ATTEMPTS=3     # 翻譯暫時性錯誤重試次數（1-10）
+TRANSLATION_RETRY_BACKOFF=1,2  # 退避秒數（逗號分隔，0-60）
 ```
 
 **前端**: 若後端不在預設 `http://localhost:8000`，可設定 `REACT_APP_API_URL` 環境變數（`frontend/src/api/api.js`）。

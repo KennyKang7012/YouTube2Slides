@@ -26,7 +26,7 @@
 | ✅ | 10 | Production build 尚未乾淨重跑 | P3 |
 | ✅ | 18 | 清理 eslint 未使用變數，讓 `CI=true` build 也能通過 | P3 |
 | ✅ | 11 | README 未記載 `/api/translate` 的 400 行為 | P3 |
-| ⬜ | 12 | 重試參數不可配置 | P3 |
+| ✅ | 12 | 重試參數不可配置 | P3 |
 
 ---
 
@@ -163,12 +163,15 @@
   - `en → xx-nope`：**400**，`detail` 為 `No support for the provided language`。
   - `source_lang: "Chinese"`：錯誤為 429 而非 `LanguageNotSupportedException` → 證明 `zh → zh-CN` 映射生效。
 
-### 12. 重試參數不可配置 — ⬜
+### 12. 重試參數可配置 — ✅ 完成（`feat/translation-retry-config`）
 
-- **位置**：`backend/services/translation_outcome.py:16`（`MAX_ATTEMPTS = 3`、`RETRY_BACKOFF_SECONDS = (1, 2)`）
-- **問題**：不同 provider 的額度視窗差異大，只能改程式碼。
-- **做法**：改讀環境變數（例如 `TRANSLATION_MAX_ATTEMPTS`、`TRANSLATION_RETRY_BACKOFF`），預設維持現值；非法值回退預設並記錄。
-- **驗證**：單元測試覆蓋合法／非法值。
+- **做法**：`translation_outcome.py` 新增 `resolve_max_attempts()`（`TRANSLATION_MAX_ATTEMPTS`，1–10，預設 3）與 `resolve_retry_backoff()`（`TRANSLATION_RETRY_BACKOFF`，逗號分隔秒數，每個 0–60，預設 `1,2`）；`run_with_retries()` 未指定時自動讀環境變數，AI 與 Google 兩條路徑共用。
+- **驗證**：新增 27 項測試——合法／非法值、範圍邊界（`0`、`11`、`61`）、`run_with_retries` 實際使用環境變數（次數與 sleep 序列）。全套後端 **138 passed**。
+- **設計取捨**：
+  - 永久性錯誤（429／401／403）本來就不重試，環境變數只影響暫時性錯誤。
+  - 上限（10 次、單次 60 秒）是刻意的護欄，避免誤設讓 job 卡住或對外部服務猛打。
+  - 非法值一律回退預設並印警告，不讓設定變成新的靜默錯誤來源。
+- **限制**：真實的暫時性錯誤難以穩定製造，因此驗證以單元測試為主；設定於呼叫時讀取，改 `.env` 仍需重啟後端（`load_dotenv` 在啟動時執行）。
 
 ### 13. 測試覆蓋缺口 — ✅ 部分完成（`26dcc34`）
 
