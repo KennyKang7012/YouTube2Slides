@@ -112,7 +112,7 @@ TRANSLATION_RETRY_BACKOFF=1,2  # 退避秒數（逗號分隔，0-60）
 - **強制重新翻譯**：`force_retranslate=true` 會跳過完整結果快取與翻譯快取，但盡量重用已存在的影片/截圖
 - **AI 翻譯觸發條件**（`process_video_task()`）: 需要 `request.generate_outline and request.ai_provider` 同時為真；否則使用 Google Translate
 - **OpenAI 使用 Responses API**：`client.responses.create()`、預設模型 `gpt-6-sol`、`reasoning_effort` 支援 `none/low/medium/high/xhigh/max`（預設 `medium`）；舊模型（gpt-4o 等）不送 reasoning 參數
-- **翻譯錯誤處理**：`translate_batch()` 與 Google `batch_translate()` 都回傳 `TranslationOutcome`（`services/translation_outcome.py`）。暫時性錯誤重試 3 次（1s、2s）；額度用盡 429／金鑰 401/403 等永久性錯誤**不重試**並中止後續批次。最終失敗的段落保留原文、記進 `failures`，結果 JSON 的 `translation.status` 標為 `partial`，且**不寫翻譯 metadata**（下次重試）；完整結果快取也不會把 partial 當命中。只有前置設定錯誤（如 Ollama 模型未指定）才會穿出給 `app.py` 降級 Google
+- **翻譯錯誤處理**：`translate_batch()` 與 Google `batch_translate()` 都回傳 `TranslationOutcome`（`services/translation_outcome.py`）。暫時性錯誤重試 3 次（1s、2s；可用 `TRANSLATION_MAX_ATTEMPTS`／`TRANSLATION_RETRY_BACKOFF` 調整）；額度用盡 429／金鑰 401/403 等永久性錯誤**不重試**並中止後續批次。最終失敗的段落保留原文、記進 `failures`，結果 JSON 的 `translation.status` 標為 `partial`，且**不寫翻譯 metadata**（下次重試）；完整結果快取也不會把 partial 當命中。只有前置設定錯誤（如 Ollama 模型未指定）才會穿出給 `app.py` 降級 Google
 
 ### 前端架構 (React)
 
@@ -228,7 +228,7 @@ cd backend && uv sync
 - `/api/ai-providers` 仍會把 `.env` 佔位字串視為已設定。
 - 「重置設定」已補清 Whisper 三欄（`useAiTranscription`／`whisperProvider`／`whisperApiKey`）；切換歷史結果時 `SlideViewer` 會透過 `slideViewerKey()` 重新掛載，`currentSlide` 回到第 1 張。
 - `VideoInput.js` 已改用 `getOllamaModelsUrl()`（跟隨 `REACT_APP_API_URL`），不再硬寫 `http://localhost:8000`。
-- UI 自動選取 Ollama 第一個模型時，請求可能送 `ai_model:null`；後端會用 `OLLAMA_DEFAULT_MODEL`，若不同會出現顯示與實際模型不一致。
+- UI 選 Ollama 時，模型清單是非同步載入；清單載入中、沒有可用模型、或選到的模型不在清單內，送出會被擋下並提示，不再送出 `ai_model:null` 或前一個 provider 的模型名。
 - OpenAI Responses API 需 `openai>=2.37.0`（本專案目前 2.37.0）。
 - 舊版扁平 frame 檔仍保留；新結果使用 `{video_id}/{quality}/`。清除快取會同時處理兩種格式。
 

@@ -314,6 +314,14 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 - 新增 27 項測試（合法／非法／邊界、實際重試次數與 sleep 序列），後端全套 **138 passed**。
 - 限制：暫時性錯誤難以穩定重現，驗證以單元測試為主；`.env` 於啟動時載入，改值需重啟後端。
 
+### 4.23 Ollama 模型競態（`fix/ollama-model-race`，2026-11-30）
+
+- `handleSubmit()` 在送出前擋下：清單載入中、沒有可用模型、`aiModel` 不在清單內，各給明確提示；避免送出 `ai_model:null` 或前一個 provider 的模型名。
+- **驗證**：
+  - 元件測試 3 項（載入中擋下、載入後送出第一個模型、無模型擋下）；前端測試 **20 passed**。
+  - playwright 實測：把 `/api/ollama/models` 延遲 3 秒，填 URL、選 Ollama、立刻送出 → 提示「Ollama 模型清單載入中，請稍候再送出」，`/api/video/process` 請求數 **0**；3 秒後模型欄顯示 `deepseek-v4.1-flash:cloud`（5 個選項）。
+- 限制：只在 UI 層擋；直接呼叫 API 仍可送 `ai_model:null`，後端回退 `OLLAMA_DEFAULT_MODEL`。
+
 ## 5. 驗收證據
 
 | 驗收項目 | 結果 |
@@ -395,6 +403,8 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 | 前端測試 | 17 passed（新增 ProcessingStatus 3 項） |
 | `/api/translate` 錯誤行為 | 實跑 3 種輸入：429 → 400、語言不支援 → 400、`Chinese` 來源錯誤為 429（映射生效） |
 | 重試參數 | 27 項測試：合法／非法值、`0`／`11`／`61` 邊界、`run_with_retries` 實際次數與 sleep 序列；後端 138 passed |
+| Ollama 競態（元件） | 3 項測試：載入中擋下、載入後送出第一個模型、無模型擋下；前端 20 passed |
+| Ollama 競態（真實 UI） | 延遲模型清單 3 秒 → 提前送出顯示提示、`/api/video/process` 請求數 0；載入後模型欄為 `deepseek-v4.1-flash:cloud`（5 個選項） |
 
 ## 6. 測試影片與結果
 

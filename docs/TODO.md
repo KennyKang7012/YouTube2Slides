@@ -21,7 +21,7 @@
 | ✅ | 5 | 切換歷史結果時 `currentSlide` 不重置 | P2 |
 | ✅ | 6 | 「重置設定」漏清 Whisper 三欄 | P2 |
 | ✅ | 7 | Ollama 模型清單硬寫 `localhost:8000` | P2 |
-| ⬜ | 8 | Ollama 選模型的競態（送出舊 provider 的模型名） | P2 |
+| ✅ | 8 | Ollama 選模型的競態（送出舊 provider 的模型名） | P2 |
 | ⬜ | 9 | `/api/ai-providers` 把佔位字串視為已設定 | P3 |
 | ✅ | 10 | Production build 尚未乾淨重跑 | P3 |
 | ✅ | 18 | 清理 eslint 未使用變數，讓 `CI=true` build 也能通過 | P3 |
@@ -126,12 +126,14 @@
 - **做法**：`api.js` 匯出 `API_BASE_URL` 與 `getOllamaModelsUrl()`；`VideoInput` 改用它，跟隨 `REACT_APP_API_URL`。
 - **驗證**：jest 測試涵蓋預設值與環境變數覆寫；playwright 實測選 Ollama 時請求為 `http://localhost:8000/api/ollama/models`、200、5 個模型。
 
-### 8. Ollama 選模型的競態 — ⬜
+### 8. Ollama 選模型的競態 — ✅ 完成（`fix/ollama-model-race`）
 
-- **位置**：`frontend/src/components/VideoInput.js:66`（清單載入後才 `setAiModel`）、`:111`（`ai_model: aiModel || null`）
-- **問題**：從 OpenAI 切到 Ollama 後立刻提交，會把上一個 provider 的模型名送給 Ollama → model not found（現在會被標成 `partial`，不再靜默，但仍白跑一輪）。
-- **做法**：切換 provider 時清空 `aiModel`；submit 時若 `aiProvider === 'ollama'` 且模型不在清單內就擋下並提示。
-- **驗證**：playwright 重現操作。
+- **做法**：`handleSubmit()` 在送出前擋下三種狀態——清單載入中、沒有可用模型、`aiModel` 不在清單內，各給明確提示；`handleProviderChange('ollama')` 本來就會先清空 `aiModel`，這次補上送出端的防線，不再送 `ai_model:null` 或前一個 provider 的模型名。
+- **驗證**：
+  - 元件測試 3 項：載入中擋下、載入後送出第一個模型、無模型擋下。
+  - playwright 實測（把 `/api/ollama/models` 延遲 3 秒）：填 URL、選 Ollama、立刻按送出 → 提示「Ollama 模型清單載入中，請稍候再送出」，`/api/video/process` **請求數 0**；3 秒後清單載入，模型欄顯示 `deepseek-v4.1-flash:cloud`、共 5 個選項。
+  - 前端測試 20 passed。
+- **限制**：只在 UI 層擋；直接呼叫 API 仍可送 `ai_model:null`，後端會回退 `OLLAMA_DEFAULT_MODEL`（既有行為）。
 
 ---
 
