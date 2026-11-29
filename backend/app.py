@@ -33,7 +33,11 @@ from models.schemas import (
 )
 from services.youtube import YouTubeService
 from services.subtitle import SubtitleProcessor
-from services.frame_extractor import FrameExtractor, resolve_frame_width
+from services.frame_extractor import (
+    FrameExtractor,
+    resolve_frame_quality,
+    resolve_frame_width,
+)
 from services.translator import TranslationService
 from services.language_codes import is_language_code_like, normalize_language
 from services.ai_outline import AIOutlineService
@@ -287,6 +291,11 @@ def find_legacy_whisper_transcript(video_id: str):
     if not candidates:
         return None
     return sorted(candidates, key=lambda item: item[1].name)[0]
+
+
+def frame_compression_settings(quality: str):
+    """回傳 (max_width, jpeg_quality)：寬度依畫質，品質依環境變數。"""
+    return resolve_frame_width(quality), resolve_frame_quality()
 
 
 def find_reusable_whisper_transcript(video_id: str, provider: str):
@@ -1191,10 +1200,10 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
             message="壓縮影格與整理字幕..."
         )
         total_frames = len(frames_data)
-        frame_width = resolve_frame_width(request.quality.value)
+        frame_width, frame_quality = frame_compression_settings(request.quality.value)
         for i, frame in enumerate(frames_data):
             frame_extractor.compress_frame(
-                frame['path'], quality=85, max_width=frame_width
+                frame['path'], quality=frame_quality, max_width=frame_width
             )
             if translated_subtitle_texts and i < len(translated_subtitle_texts):
                 frame['subtitle_translated'] = translated_subtitle_texts[i]

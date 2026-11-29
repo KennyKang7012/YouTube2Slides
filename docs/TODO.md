@@ -104,8 +104,9 @@
 - **對照現況**：`storage/` 總計 521 MB（frames 165 MB、videos 355 MB）。503 張的 1080p 影片若全部輸出 1920 寬，約 2.2 GB。
 - **真實驗證**：jNQ（`jNQXAC9IVRw`）以 1080p 處理，實際下載為 **1440×1080**（該片源的 1080p 格式寬度只有 1440），輸出 `1440×1080`、平均 121.3 KB → 證明不會放大。
 - **過程中抓到的 bug**：`app.py` 以實例呼叫 `frame_extractor.resolve_frame_width()`，函式其實在模組層 → `AttributeError`、job failed。改為 `from ... import resolve_frame_width` 後通過；單元測試只驗函式本身，沒有覆蓋 wiring，這是測試缺口。
+- **品質可調**：`FRAME_JPEG_QUALITY`（1–100，預設 85）由 `resolve_frame_quality()` 讀取，非法值回 85；`app.frame_compression_settings(quality)` 同時回傳寬度與品質（這個 seam 有測試，避免再次出現 wiring 錯接）。實測 jNQ 1080p：q85 平均 121.3 KB／張、q80 平均 113.9 KB／張（此片細節少，約 −6%；mNNs 上約 −13%）。
 - **風險**：
-  - storage ×1.82（1080p）。在意空間可改 1920 @ q80（×1.59）或維持 720p。
+  - storage ×1.82（1080p）。在意空間可設 `FRAME_JPEG_QUALITY=80`（×1.59）或維持 720p。
   - 修正前的 1080p 結果沿用的是舊 1280 寬影格，需 `force_retranslate` 或清除快取才會重生。
   - 不是所有「1080p」來源都是 1920 寬（例如 jNQ 只有 1440）；寬度上限是上限，不是保證。
 
