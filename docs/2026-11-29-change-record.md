@@ -322,6 +322,13 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
   - playwright 實測：把 `/api/ollama/models` 延遲 3 秒，填 URL、選 Ollama、立刻送出 → 提示「Ollama 模型清單載入中，請稍候再送出」，`/api/video/process` 請求數 **0**；3 秒後模型欄顯示 `deepseek-v4.1-flash:cloud`（5 個選項）。
 - 限制：只在 UI 層擋；直接呼叫 API 仍可送 `ai_model:null`，後端回退 `OLLAMA_DEFAULT_MODEL`。
 
+### 4.24 Provider 佔位字串偵測（`fix/provider-placeholder-detection`，2026-11-30）
+
+- 新增 `backend/services/ai_keys.py`：`is_placeholder_key()`／`is_configured_key()`；`get_available_providers()` 改用它，空值與 `your_*_key_here`、`_here`、`example`、`placeholder`、`changeme`、`replace_me`、`xxx`、`<...>` 都視為未設定。
+- 刻意**不強制前綴檢查**：自架 OpenAI 相容 gateway 的自訂 key（`local-...`）會被誤判，寧可漏報也不要錯報。
+- **驗證**：22 項單元測試；實跑 `/api/ai-providers` 從 `["openai","claude","gemini","ollama"]` 變成 `["openai","gemini","ollama"]`（`.env` 的 `ANTHROPIC_API_KEY` 為佔位字串）。
+- 限制：只影響 provider 顯示；實際呼叫仍用 `.env` 的 key，佔位值會以 `partial` 收場。
+
 ## 5. 驗收證據
 
 | 驗收項目 | 結果 |
@@ -405,6 +412,7 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 | 重試參數 | 27 項測試：合法／非法值、`0`／`11`／`61` 邊界、`run_with_retries` 實際次數與 sleep 序列；後端 138 passed |
 | Ollama 競態（元件） | 3 項測試：載入中擋下、載入後送出第一個模型、無模型擋下；前端 20 passed |
 | Ollama 競態（真實 UI） | 延遲模型清單 3 秒 → 提前送出顯示提示、`/api/video/process` 請求數 0；載入後模型欄為 `deepseek-v4.1-flash:cloud`（5 個選項） |
+| 佔位 key 偵測 | 22 項測試；`/api/ai-providers` 由 `[openai, claude, gemini, ollama]` 變為 `[openai, gemini, ollama]` |
 
 ## 6. 測試影片與結果
 

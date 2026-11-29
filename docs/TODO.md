@@ -22,7 +22,7 @@
 | ✅ | 6 | 「重置設定」漏清 Whisper 三欄 | P2 |
 | ✅ | 7 | Ollama 模型清單硬寫 `localhost:8000` | P2 |
 | ✅ | 8 | Ollama 選模型的競態（送出舊 provider 的模型名） | P2 |
-| ⬜ | 9 | `/api/ai-providers` 把佔位字串視為已設定 | P3 |
+| ✅ | 9 | `/api/ai-providers` 把佔位字串視為已設定 | P3 |
 | ✅ | 10 | Production build 尚未乾淨重跑 | P3 |
 | ✅ | 18 | 清理 eslint 未使用變數，讓 `CI=true` build 也能通過 | P3 |
 | ✅ | 11 | README 未記載 `/api/translate` 的 400 行為 | P3 |
@@ -139,12 +139,14 @@
 
 ## P3
 
-### 9. `/api/ai-providers` 把佔位字串視為已設定 — ⬜
+### 9. `/api/ai-providers` 把佔位字串視為已設定 — ✅ 完成（`fix/provider-placeholder-detection`）
 
-- **位置**：`backend/services/ai_outline.py:317`（`get_available_providers` 只判斷非空）
-- **問題**：`.env.example` 的 `your-api-key-here` 會讓 UI 顯示可用，實際呼叫失敗。
-- **做法**：排除常見佔位字串、檢查前綴（`sk-`、`AIza`）。
-- **驗證**：設一組佔位值 → 呼叫端點。
+- **做法**：新增 `backend/services/ai_keys.py`（`is_placeholder_key()`／`is_configured_key()`），`get_available_providers()` 改用它。佔位判斷包含空值、`your_*_key_here`、`_here`、`example`、`placeholder`、`changeme`、`replace_me`、`xxx`、`<...>`。
+- **刻意不強制前綴檢查**：自架的 OpenAI 相容 gateway 常用 `local-...` 自訂 key，硬性要求 `sk-`／`AIza`／`gsk_` 會把可用設定誤判成未設定。原方案 A 提到的前綴檢查因此只作為「未來擴充」保留，不影響結果。
+- **驗證**：
+  - 22 項單元測試（佔位清單、真實 key 形狀、自訂 gateway key、provider 清單組合）。
+  - 實跑 `/api/ai-providers`：修正前 `["openai","claude","gemini","ollama"]` → 修正後 `["openai","gemini","ollama"]`（`.env` 的 `ANTHROPIC_API_KEY` 是佔位字串）。
+- **限制**：只影響「provider 是否顯示為可用」。實際翻譯／大綱仍會使用 `.env` 裡的 key；若它是佔位字串，呼叫會失敗並標成 `partial`（PR #7 的行為），不會靜默成功。
 
 ### 10. Production build 尚未乾淨重跑 — ✅ 完成（`chore/production-build-verification`）
 

@@ -225,7 +225,7 @@ cd backend && uv sync
 - Whisper 字幕存為 `{video}.{lang}.whisper.srt`（A-lite），與 YouTube 的 `{video}.{lang}.srt` 並存、不再互相覆寫；舊命名檔案保留，沿用時優先 `.whisper.srt`。副作用：同語言會有兩份字幕檔（KB 級）；`DELETE /api/video/{id}` 會一併清理。
 - **翻譯檔仍不分來源**：`{video}.{target}.translated.srt` 只有一份，YouTube 與 Whisper 來源翻同一語言會互相覆寫（既有設計）。
 - Whisper 輸出本身偏簡體，目前**沒有**套 OpenCC；是否做翻譯輸出（L2）或原始字幕（L3）繁化，風險與做法見 `docs/TODO.md` #14／#15。
-- `/api/ai-providers` 仍會把 `.env` 佔位字串視為已設定。
+- `/api/ai-providers` 已排除 `.env` 佔位字串（`services/ai_keys.py`），但只影響「是否顯示為可用」；實際呼叫仍用 `.env` 的 key，佔位值會失敗並標成 `partial`。
 - 「重置設定」已補清 Whisper 三欄（`useAiTranscription`／`whisperProvider`／`whisperApiKey`）；切換歷史結果時 `SlideViewer` 會透過 `slideViewerKey()` 重新掛載，`currentSlide` 回到第 1 張。
 - `VideoInput.js` 已改用 `getOllamaModelsUrl()`（跟隨 `REACT_APP_API_URL`），不再硬寫 `http://localhost:8000`。
 - UI 選 Ollama 時，模型清單是非同步載入；清單載入中、沒有可用模型、或選到的模型不在清單內，送出會被擋下並提示，不再送出 `ai_model:null` 或前一個 provider 的模型名。
