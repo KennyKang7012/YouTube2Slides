@@ -153,9 +153,11 @@
 
 ### 13. 測試覆蓋缺口 — ✅ 部分完成（`26dcc34`）
 
-- **已完成**：`backend/tests/test_cache_decisions.py`（12 項）鎖定完整快取命中判斷與翻譯 metadata 版本失效；`test_language_codes.py`、`test_whisper_transcript_reuse.py`（15 項）鎖定語言正規化與舊檔沿用；全套 72 項離線測試。
-- **仍缺**：前端 0 測試；yt-dlp 下載、ffmpeg 截圖、Whisper、快取分層只有手動驗證。
-- **建議**：純函式優先（signature 組合、history 合併）；外部程序用 `@pytest.mark.integration` 隔離，預設不跑。
+- **已完成**：
+  - 後端 86 項離線測試：快取判斷、翻譯失敗語意、語言正規化、Whisper 沿用與命名。
+  - 前端 14 項 Jest 測試：純函式（`slideViewerKey`、預設設定、Ollama URL）＋元件互動（RTL：重置設定清 Whisper、取消確認不重置、選 Ollama 呼叫正確 URL、重整後頁碼重置、同結果重新渲染不重置）。
+- **仍缺**：yt-dlp 下載、ffmpeg 截圖、Whisper 實際呼叫、快取分層的端到端流程；目前靠實跑與 playwright 驗證。
+- **建議**：外部程序用 `@pytest.mark.integration` 隔離，預設不跑；前端維持「元件互動用 RTL、跨頁流程用 playwright」的分工。
 
 ### 14. 翻譯輸出套 OpenCC（L2） — ⏸ 需決策
 
