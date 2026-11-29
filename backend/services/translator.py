@@ -5,11 +5,20 @@ from deep_translator import GoogleTranslator
 from typing import List, Dict
 import time
 
+from services.translation_outcome import (
+    BatchFailure,
+    TranslationOutcome,
+    error_text,
+    is_permanent_error,
+    run_with_retries,
+)
+
 
 class TranslationService:
     """Translate subtitles to different languages"""
 
-    def __init__(self):
+    def __init__(self, sleep=time.sleep):
+        self.sleep = sleep
         self.supported_languages = {
             'zh-TW': 'zh-TW',
             'zh-CN': 'zh-CN',
@@ -37,17 +46,16 @@ class TranslationService:
             target_lang: Target language code
         Returns:
             Translated text
+
+        Raises:
+            Exception: Google 回應失敗（含額度用盡 429）時直接拋出，不再靜默回原文。
+                呼叫端必須自行決定要重試、標記未翻譯或向使用者報錯。
         """
         if not text.strip():
             return text
 
-        try:
-            translator = GoogleTranslator(source=source_lang, target=target_lang)
-            translated = translator.translate(text)
-            return translated
-        except Exception as e:
-            print(f"Translation error: {str(e)}")
-            return text  # Return original text if translation fails
+        translator = GoogleTranslator(source=source_lang, target=target_lang)
+        return translator.translate(text)
 
     def translate_subtitle_segments(
         self,
@@ -96,7 +104,7 @@ class TranslationService:
         batch_size: int = 10,
         delay: float = 0.1,
         progress_callback=None
-    ) -> List[str]:
+    ) -> TranslationOutcome:
         """
         Translate multiple texts with batching
         Args:
@@ -107,9 +115,12 @@ class TranslationService:
             delay: Delay between batches
             progress_callback: Callback function(percent) for progress updates
         Returns:
-            List of translated texts
+            TranslationOutcome: 失敗的段落保留原文並記在 `failures`。
+            額度用盡（429）等永久性錯誤會中止剩餘段落，不再逐段猛打。
         """
-        translated = []
+        translated: List[str] = []
+        failures: List[BatchFailure] = []
+        aborted = False
         total = len(texts)
 
         for i, text in enumerate(texts):
@@ -117,23 +128,65 @@ class TranslationService:
                 translated.append(text)
                 continue
 
-            try:
-                translated_text = self.translate_text(text, source_lang, target_lang)
-                translated.append(translated_text)
+            value, attempts_used, error = run_with_retries(
+                lambda: self.translate_text(text, source_lang, target_lang),
+                sleep=self.sleep,
+            )
 
-                # Report progress
-                if progress_callback:
-                    percent = ((i + 1) / total) * 100
-                    progress_callback(percent)
+            if value is None:
+                message = error_text(error) if error is not None else "unknown error"
+                print(
+                    f"[Google Translate] Text {i} failed after "
+                    f"{attempts_used} attempt(s): {message}"
+                )
+                if error is not None and is_permanent_error(error):
+                    print(
+                        f"[Google Translate] Permanent error; skipping {total - i} "
+                        "remaining text(s) instead of retrying a depleted quota"
+                    )
+                    failures.append(
+                        BatchFailure(
+                            batch_index=i + 1,
+                            start=i,
+                            end=total,
+                            attempts=attempts_used,
+                            error=message,
+                        )
+                    )
+                    translated.extend(texts[i:])
+                    aborted = True
+                    break
 
-                # Add delay after every batch_size translations
-                if (i + 1) % batch_size == 0:
-                    time.sleep(delay)
-            except Exception as e:
-                print(f"Translation failed for text {i}: {str(e)}")
+                failures.append(
+                    BatchFailure(
+                        batch_index=i + 1,
+                        start=i,
+                        end=i + 1,
+                        attempts=attempts_used,
+                        error=message,
+                    )
+                )
                 translated.append(text)
+            else:
+                translated.append(value)
 
-        return translated
+            # Report progress
+            if progress_callback:
+                progress_callback(((i + 1) / total) * 100)
+
+            # Add delay after every batch_size translations
+            if (i + 1) % batch_size == 0:
+                self.sleep(delay)
+
+        untranslated = sum(failure.end - failure.start for failure in failures)
+        if untranslated:
+            print(
+                f"[Google Translate] Finished: {total - untranslated}/{total} translated, "
+                f"{untranslated} kept as original"
+            )
+        return TranslationOutcome(
+            texts=translated, failures=failures, aborted=aborted
+        )
 
     def detect_language(self, text: str) -> str:
         """

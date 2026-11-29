@@ -3,17 +3,26 @@ AI-powered translation service
 Supports OpenAI, Claude, Gemini, and Ollama for high-quality translations
 """
 import os
+import time
 import requests
 from typing import List, Dict, Optional
 from services.ai_outline import AIProvider
 from services.ollama_config import resolve_model
 from services.openai_config import default_openai_model, normalize_reasoning_effort
+from services.translation_outcome import (
+    BatchFailure,
+    TranslationOutcome,
+    error_text,
+    is_permanent_error,
+    run_with_retries,
+)
 
 
 class AITranslationService:
     """Translate text using AI models for better quality"""
 
-    def __init__(self):
+    def __init__(self, sleep=time.sleep):
+        self.sleep = sleep
         self.openai_api_key = os.getenv("OPENAI_API_KEY")
         self.claude_api_key = os.getenv("ANTHROPIC_API_KEY")
         self.gemini_api_key = os.getenv("GEMINI_API_KEY")
@@ -185,7 +194,7 @@ Output ({len(texts)} translations):"""
         batch_size: int = None,
         use_dynamic_batching: bool = True,
         reasoning_effort: Optional[str] = None
-    ) -> List[str]:
+    ) -> TranslationOutcome:
         """
         Translate a batch of texts using AI
 
@@ -200,10 +209,11 @@ Output ({len(texts)} translations):"""
             use_dynamic_batching: If True, recalculate batch size for each batch based on remaining texts
 
         Returns:
-            List of translated texts
+            TranslationOutcome: `texts` 長度與輸入相同；失敗的批次保留原文並記在
+            `failures`，額度用盡等永久性錯誤會中止後續批次（`aborted=True`）。
         """
         if not texts:
-            return []
+            return TranslationOutcome(texts=[])
 
         # Resolve Ollama model before batching so configuration errors are not
         # swallowed by the per-batch fallback below.
@@ -212,9 +222,12 @@ Output ({len(texts)} translations):"""
         elif provider == AIProvider.OPENAI:
             normalize_reasoning_effort(reasoning_effort)
 
-        all_translations = []
+        all_translations: List[str] = []
+        failures: List[BatchFailure] = []
         remaining_texts = texts[:]
         batch_num = 0
+        offset = 0
+        aborted = False
 
         # Calculate initial batch size if not provided
         if batch_size is None and not use_dynamic_batching:
@@ -248,50 +261,102 @@ Output ({len(texts)} translations):"""
                 total_batches = batch_num + ((len(remaining_texts) + current_batch_size - 1) // current_batch_size)
                 print(f"[AI Translator] Processing batch {batch_num}/{total_batches} ({len(batch)} items)")
 
-            try:
-                if provider == AIProvider.OPENAI:
-                    translated_batch = self._translate_with_openai(
-                        batch, source_lang, target_lang, model, api_key, reasoning_effort
-                    )
-                elif provider == AIProvider.CLAUDE:
-                    translated_batch = self._translate_with_claude(
-                        batch, source_lang, target_lang, model, api_key
-                    )
-                elif provider == AIProvider.GEMINI:
-                    translated_batch = self._translate_with_gemini(
-                        batch, source_lang, target_lang, model, api_key
-                    )
-                elif provider == AIProvider.OLLAMA:
-                    translated_batch = self._translate_with_ollama(
-                        batch, source_lang, target_lang, model, api_key
-                    )
-                else:
-                    raise ValueError(f"Unsupported provider: {provider}")
+            batch_start = offset
+            offset += len(batch)
 
-                # Verify translation count matches
-                if len(translated_batch) != len(batch):
-                    print(f"[WARNING] Batch {batch_num}: Expected {len(batch)} translations, got {len(translated_batch)}")
-                    print(f"[WARNING] Original batch: {batch[:3]}...")
-                    print(f"[WARNING] Translated batch: {translated_batch[:3] if translated_batch else 'EMPTY'}...")
+            translated_batch, attempts_used, error = run_with_retries(
+                lambda: self._translate_one_batch(
+                    batch, source_lang, target_lang, provider, model, api_key, reasoning_effort
+                ),
+                sleep=self.sleep,
+            )
 
-                    # Pad with original text if missing translations
-                    while len(translated_batch) < len(batch):
-                        missing_index = len(translated_batch)
-                        print(f"[WARNING] Missing translation at index {missing_index}, using original: '{batch[missing_index]}'")
-                        translated_batch.append(batch[missing_index])
-
-                all_translations.extend(translated_batch)
-                print(f"[AI Translator] Batch {batch_num} completed: {len(translated_batch)} translations")
-
-            except Exception as e:
-                print(f"[ERROR] Translation batch {batch_num} failed: {str(e)}")
-                import traceback
-                traceback.print_exc()
-                # Fallback: return original text if translation fails
+            if translated_batch is None:
+                message = error_text(error) if error is not None else "unknown error"
+                print(
+                    f"[ERROR] Translation batch {batch_num} failed after "
+                    f"{attempts_used} attempt(s): {message}"
+                )
+                failures.append(
+                    BatchFailure(
+                        batch_index=batch_num,
+                        start=batch_start,
+                        end=batch_start + len(batch),
+                        attempts=attempts_used,
+                        error=message,
+                    )
+                )
+                # 保留原文，但已記錄為未翻譯（呼叫端會標記且不寫入成功快取）。
                 all_translations.extend(batch)
 
-        print(f"[AI Translator] Translation complete: {len(all_translations)}/{len(texts)} items")
-        return all_translations
+                if error is not None and is_permanent_error(error):
+                    if remaining_texts:
+                        skipped = len(remaining_texts)
+                        print(
+                            f"[AI Translator] Permanent error; skipping {skipped} "
+                            "remaining item(s) instead of retrying a depleted quota"
+                        )
+                        failures.append(
+                            BatchFailure(
+                                batch_index=batch_num + 1,
+                                start=offset,
+                                end=offset + skipped,
+                                attempts=0,
+                                error=f"skipped after permanent error: {message}",
+                            )
+                        )
+                        all_translations.extend(remaining_texts)
+                        aborted = True
+                    break
+                continue
+
+            all_translations.extend(translated_batch)
+            print(f"[AI Translator] Batch {batch_num} completed: {len(translated_batch)} translations")
+
+        untranslated = sum(failure.end - failure.start for failure in failures)
+        print(
+            f"[AI Translator] Translation finished: {len(all_translations)}/{len(texts)} items, "
+            f"untranslated {untranslated}"
+        )
+        return TranslationOutcome(
+            texts=all_translations, failures=failures, aborted=aborted
+        )
+
+    def _translate_one_batch(
+        self,
+        batch: List[str],
+        source_lang: str,
+        target_lang: str,
+        provider: AIProvider,
+        model: Optional[str],
+        api_key: Optional[str],
+        reasoning_effort: Optional[str],
+    ) -> List[str]:
+        """單批翻譯；數量不符視為失敗，交由 `run_with_retries` 重試。"""
+        if provider == AIProvider.OPENAI:
+            translated = self._translate_with_openai(
+                batch, source_lang, target_lang, model, api_key, reasoning_effort
+            )
+        elif provider == AIProvider.CLAUDE:
+            translated = self._translate_with_claude(
+                batch, source_lang, target_lang, model, api_key
+            )
+        elif provider == AIProvider.GEMINI:
+            translated = self._translate_with_gemini(
+                batch, source_lang, target_lang, model, api_key
+            )
+        elif provider == AIProvider.OLLAMA:
+            translated = self._translate_with_ollama(
+                batch, source_lang, target_lang, model, api_key
+            )
+        else:
+            raise ValueError(f"Unsupported provider: {provider}")
+
+        if len(translated) != len(batch):
+            raise ValueError(
+                f"provider returned {len(translated)} translation(s) for {len(batch)} item(s)"
+            )
+        return translated
 
     def _parse_translation_response(self, response_text: str, expected_count: int) -> List[str]:
         """Parse AI response and extract translated texts"""
@@ -400,14 +465,7 @@ Output ({len(texts)} translations):"""
         if not response_text:
             raise ValueError("OpenAI returned an empty translation response")
 
-        translations = self._parse_translation_response(response_text, len(texts))
-
-        # Fallback if parsing failed
-        if len(translations) != len(texts):
-            print(f"Warning: Expected {len(texts)} translations, got {len(translations)}")
-            translations = texts
-
-        return translations
+        return self._parse_translation_response(response_text, len(texts))
 
     def _translate_with_claude(
         self,
@@ -439,13 +497,7 @@ Output ({len(texts)} translations):"""
         )
 
         response_text = message.content[0].text
-        translations = self._parse_translation_response(response_text, len(texts))
-
-        if len(translations) != len(texts):
-            print(f"Warning: Expected {len(texts)} translations, got {len(translations)}")
-            translations = texts
-
-        return translations
+        return self._parse_translation_response(response_text, len(texts))
 
     def _translate_with_gemini(
         self,
@@ -477,13 +529,7 @@ Output ({len(texts)} translations):"""
         )
 
         response_text = response.text
-        translations = self._parse_translation_response(response_text, len(texts))
-
-        if len(translations) != len(texts):
-            print(f"Warning: Expected {len(texts)} translations, got {len(translations)}")
-            translations = texts
-
-        return translations
+        return self._parse_translation_response(response_text, len(texts))
 
     def _translate_with_ollama(
         self,
@@ -521,10 +567,4 @@ Output ({len(texts)} translations):"""
 
         result = response.json()
         response_text = result.get("response", "")
-        translations = self._parse_translation_response(response_text, len(texts))
-
-        if len(translations) != len(texts):
-            print(f"Warning: Expected {len(texts)} translations, got {len(translations)}")
-            translations = texts
-
-        return translations
+        return self._parse_translation_response(response_text, len(texts))
