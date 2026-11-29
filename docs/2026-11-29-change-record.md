@@ -209,6 +209,26 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 - 移除 `translate_subtitle_segments()`、`translate_srt_file()`（`translator.py`）：會吞錯且無呼叫端。Google 只剩 `translate_text()`（失敗拋錯）與 `batch_translate()`（回 `TranslationOutcome`）。
 - 新增 `backend/tests/test_cache_decisions.py`（12 項）：舊結果判定、命中矩陣、metadata 版本失效。
 
+### 4.13 Whisper 語言正規化（L1，`fix/whisper-language-normalization`）
+
+**決定**：只做 L1（正規化＋Google 來源映射）、舊檔沿用、正規化目標 `zh`；OpenCC 拆到 `docs/TODO.md` #14／#15 另行決定。
+
+- 新增 `backend/services/language_codes.py`：
+  - `normalize_language()`：語言名稱→ISO 639-1（`Chinese`／`chinese`／`zh-TW`／`zh-Hant` → `zh`），未知值保留原字串，空值 → `auto`。
+  - `to_google_source()`：`zh` → `zh-CN`（deep_translator 只接受 `zh-CN`／`zh-TW`，裸 `zh` 會拋 `LanguageNotSupportedException`）。
+  - `is_language_code_like()`：區分檔名中的語言是「名稱」還是「代碼」。
+- `audio_transcription.transcribe_video()` 存檔前正規化 → 檔名 `{video}.zh.srt`。
+- `translator.translate_text()` 送 Google 前套映射；`/api/translate` 一併受益。
+- `ai_translator` 的語言名稱表補 `zh`。
+- `app.find_legacy_whisper_transcript()`：命中語言名稱形式的舊檔（`.Chinese.srt`、`.english.srt`）就跳過 Whisper 呼叫，省費用與時間；代碼形式（`.zh-Hant.srt`）不沿用，避免把 YouTube 字幕誤當 Whisper 產物。
+
+**新增 15 項測試**（`test_language_codes.py`、`test_whisper_transcript_reuse.py`），全套 72 passed。
+
+**已知風險**（詳見 `docs/TODO.md`）：
+- `source_lang` 變動使 Whisper 影片的翻譯 metadata 失效，第一次會重翻（一次性）。
+- `zh → zh-CN` 是 Google 唯一接受的簡體代碼；若來源其實是繁體，Google 可能先繁→簡再翻回，造成用詞走樣（未觀測到，列為風險）。
+- 代碼形式 Whisper 字幕不自動沿用（#16）；OpenCC 的不可逆與用詞改寫風險保留在 #14／#15。
+
 ## 5. 驗收證據
 
 | 驗收項目 | 結果 |
@@ -263,6 +283,11 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 | 舊翻譯 metadata 失效 | 版本 1 的 `*.translated.meta.json` 會被 `load_cached_translation()` 拒絕；版本 2 正常載入 |
 | 死路徑移除 | `grep translate_subtitle_segments\|translate_srt_file` 無結果；`py_compile` 通過 |
 | 快取測試 | `uv run pytest -q` → **39 passed**（原 27 + 新增 12） |
+| 語言正規化 | `normalize_language` 12 組輸入、`to_google_source` 映射、映射後代碼可通過 `GoogleTranslator` 驗證 |
+| 舊檔沿用（真實 E2E） | 放入 `jNQXAC9IVRw.Chinese.srt` → job 顯示「沿用既有 Whisper 字幕 (zh／jNQXAC9IVRw.Chinese.srt)，略過重新轉錄」；`subtitles` key 為 `zh` |
+| Google 來源映射（真實 E2E） | 同一支影片關閉 AI 翻譯走 Google：錯誤由 `LanguageNotSupportedException` 變成 `429 TooManyRequests`，證明語言驗證已通過、只剩當下 IP 限流 |
+| 429 處理 | Google 429 只嘗試 1 段即中止、標記 `partial`、未寫 metadata |
+| 全套測試 | `uv run pytest -q` → **72 passed** |
 
 ## 6. 測試影片與結果
 
