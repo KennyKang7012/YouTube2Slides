@@ -219,7 +219,8 @@ cd backend && uv sync
 - 截圖最後受 `compress_frame(max_width=1280)` 限制，1080p 來源實際 frame 仍可能是 1280 寬。
 - Whisper 語言名稱已正規化為 ISO 639-1（`Chinese` → `zh`），字幕檔為 `{video}.zh.srt`；Google 來源把 `zh` 映射為 `zh-CN`（`deep_translator` 不接受裸 `zh`）。若來源其實是繁體，Google 可能先繁→簡再翻回，用詞可能走樣（未觀測到）。
 - Whisper 轉錄會寫 sidecar `{video}.{lang}.whisper.json`，`find_reusable_whisper_transcript()` 只沿用「有標記且 provider 相符」的檔案，否則退回舊命名偵測或重新轉錄。
-- **Whisper 與 YouTube 字幕同路徑會互相覆寫**：英文影片的 Whisper 輸出是 `.en.srt`，與 YouTube 下載同名。尚未修正，風險與選項見 `docs/TODO.md` #17。
+- Whisper 字幕存為 `{video}.{lang}.whisper.srt`（A-lite），與 YouTube 的 `{video}.{lang}.srt` 並存、不再互相覆寫；舊命名檔案保留，沿用時優先 `.whisper.srt`。副作用：同語言會有兩份字幕檔（KB 級）；`DELETE /api/video/{id}` 會一併清理。
+- **翻譯檔仍不分來源**：`{video}.{target}.translated.srt` 只有一份，YouTube 與 Whisper 來源翻同一語言會互相覆寫（既有設計）。
 - Whisper 輸出本身偏簡體，目前**沒有**套 OpenCC；是否做翻譯輸出（L2）或原始字幕（L3）繁化，風險與做法見 `docs/TODO.md` #14／#15。
 - `/api/ai-providers` 仍會把 `.env` 佔位字串視為已設定。
 - 「重置設定」未清 `useAiTranscription` / `whisperProvider` / `whisperApiKey`；切換歷史結果時 `SlideViewer` 的 `currentSlide` 不會重置。

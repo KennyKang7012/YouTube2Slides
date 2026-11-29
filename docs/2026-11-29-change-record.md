@@ -238,6 +238,24 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 
 **實測發現的新風險**：Whisper 對英文影片輸出 `en`，與 YouTube 的 `.en.srt` 同路徑，會直接覆寫（詳見 `docs/TODO.md` #17，尚未修正）。
 
+### 4.15 Whisper 字幕改用 `.whisper.srt` 後綴（A-lite，`fix/whisper-srt-suffix`）
+
+**問題**：Whisper 對英文影片輸出 `en`，寫入 `{video}.en.srt`，與 YouTube 下載的 `.en.srt` 同路徑，會直接覆寫（#17）。
+
+**決定**：A-lite —— 新產出用 `{video}.{lang}.whisper.srt`；舊檔不移除、不搬移，沿用邏輯繼續支援。未採 B（`subtitles/whisper/` 目錄分離），因為它會讓既有 5 筆結果的 `subtitles` 路徑全部失效：下載字幕 404，`reprocess_translation_and_outline()` 的 `Path.exists()` 檢查失敗，舊結果 partial 重跑會退化成完整重跑（重新下載影片）。
+
+**實作**
+
+- `audio_transcription.save_transcription_as_srt()` 改存 `{video}.{lang}.whisper.srt`。
+- `find_reusable_whisper_transcript()` 依序嘗試 `.whisper.srt` → 舊 `.srt`（PR #9／#10），provider 仍由 sidecar 驗證。
+- 刪除流程不變（`{video}*.srt` 已涵蓋新後綴）。
+- 新增 7 項測試，全套 86 passed。
+
+**兩項副作用**
+
+1. 同語言會存在兩份字幕（YouTube `.srt` 與 Whisper `.whisper.srt`）；磁碟增量 KB 級，刪除影片時一併清理，但手動整理需知道兩種命名。
+2. 翻譯檔仍不分來源：`{video}.{target}.translated.srt` 只有一份，換來源重翻會互相覆寫（既有設計，A/B 都未處理）。
+
 ## 5. 驗收證據
 
 | 驗收項目 | 結果 |
@@ -301,6 +319,10 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 | 沿用既有轉錄（真實 UI 執行） | 720p + 無效 Groq 金鑰：job 完成，訊息 `沿用既有 Whisper 字幕 (en／jNQXAC9IVRw.en.srt)，略過重新轉錄`；金鑰無效仍成功，證明未呼叫 Whisper API |
 | 圖片載入 | SlideViewer 7 個 img（主圖＋6 縮圖）全部 `naturalWidth > 0`，0 broken |
 | 全套測試 | `uv run pytest -q` → **79 passed** |
+| `.whisper.srt` 命名（真實 UI） | 1080p + Groq Whisper：產生 `jNQXAC9IVRw.en.whisper.srt` 與 `.whisper.json`，job 訊息 `Whisper 字幕產生完成 (en)` |
+| YouTube 字幕未被覆寫 | 同一支影片的 `jNQXAC9IVRw.en.srt` md5 前後皆為 `cecd400d…` |
+| 沿用優先序（真實 UI） | 720p + 無效 Groq 金鑰：`沿用既有 Whisper 字幕 (en／jNQXAC9IVRw.en.whisper.srt)`，job 完成（未呼叫 API） |
+| 全套測試 | `uv run pytest -q` → **86 passed** |
 
 ## 6. 測試影片與結果
 
