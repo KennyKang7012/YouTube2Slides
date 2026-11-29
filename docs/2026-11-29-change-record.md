@@ -229,6 +229,15 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 - `zh → zh-CN` 是 Google 唯一接受的簡體代碼；若來源其實是繁體，Google 可能先繁→簡再翻回，造成用詞走樣（未觀測到，列為風險）。
 - 代碼形式 Whisper 字幕不自動沿用（#16）；OpenCC 的不可逆與用詞改寫風險保留在 #14／#15。
 
+### 4.14 Whisper 轉錄 sidecar 標記（`fix/whisper-transcript-reuse-marker`）
+
+- `transcribe_video()` 寫 `{video}.{lang}.whisper.json`（provider、language、raw_language、created_at）。
+- `find_reusable_whisper_transcript()`：有標記且 provider 相符才沿用；沒有標記退回舊命名偵測；provider 不同則重轉。
+- `DELETE /api/video/{id}` 一併清除 `*.whisper.json`。
+- 新增 7 項測試，全套 79 passed。
+
+**實測發現的新風險**：Whisper 對英文影片輸出 `en`，與 YouTube 的 `.en.srt` 同路徑，會直接覆寫（詳見 `docs/TODO.md` #17，尚未修正）。
+
 ## 5. 驗收證據
 
 | 驗收項目 | 結果 |
@@ -288,6 +297,10 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 | Google 來源映射（真實 E2E） | 同一支影片關閉 AI 翻譯走 Google：錯誤由 `LanguageNotSupportedException` 變成 `429 TooManyRequests`，證明語言驗證已通過、只剩當下 IP 限流 |
 | 429 處理 | Google 429 只嘗試 1 段即中止、標記 `partial`、未寫 metadata |
 | 全套測試 | `uv run pytest -q` → **72 passed** |
+| sidecar 寫入（真實 UI 執行） | 480p + Groq Whisper：後端 log `[Whisper] Language normalized: 'English' -> 'en'`，產生 `jNQXAC9IVRw.en.srt` 與 `jNQXAC9IVRw.en.whisper.json`（provider=groq） |
+| 沿用既有轉錄（真實 UI 執行） | 720p + 無效 Groq 金鑰：job 完成，訊息 `沿用既有 Whisper 字幕 (en／jNQXAC9IVRw.en.srt)，略過重新轉錄`；金鑰無效仍成功，證明未呼叫 Whisper API |
+| 圖片載入 | SlideViewer 7 個 img（主圖＋6 縮圖）全部 `naturalWidth > 0`，0 broken |
+| 全套測試 | `uv run pytest -q` → **79 passed** |
 
 ## 6. 測試影片與結果
 

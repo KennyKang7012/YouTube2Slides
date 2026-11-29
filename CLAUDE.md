@@ -217,7 +217,9 @@ cd backend && uv sync
 - `partial` 的結果會保留在歷史記錄中；下次同參數請求會重跑翻譯。
 - 修正前的舊結果（沒有 `translation` 欄位）不再當成完整快取命中，會自動 partial 重跑翻譯一次；`TRANSLATION_META_VERSION` 已升到 2，版本 1 的翻譯 metadata 一律失效重翻。這是刻意的**一次性**成本。
 - 截圖最後受 `compress_frame(max_width=1280)` 限制，1080p 來源實際 frame 仍可能是 1280 寬。
-- Whisper 語言名稱已正規化為 ISO 639-1（`Chinese` → `zh`），字幕檔為 `{video}.zh.srt`；Google 來源把 `zh` 映射為 `zh-CN`（`deep_translator` 不接受裸 `zh`）。若來源其實是繁體，Google 可能先繁→簡再翻回，用詞可能走樣（未觀測到）。只沿用舊命名（`.Chinese.srt` 等名稱形式）的 Whisper 字幕，代碼形式（`.zh.srt`）不自動沿用，見 `docs/TODO.md` #16。
+- Whisper 語言名稱已正規化為 ISO 639-1（`Chinese` → `zh`），字幕檔為 `{video}.zh.srt`；Google 來源把 `zh` 映射為 `zh-CN`（`deep_translator` 不接受裸 `zh`）。若來源其實是繁體，Google 可能先繁→簡再翻回，用詞可能走樣（未觀測到）。
+- Whisper 轉錄會寫 sidecar `{video}.{lang}.whisper.json`，`find_reusable_whisper_transcript()` 只沿用「有標記且 provider 相符」的檔案，否則退回舊命名偵測或重新轉錄。
+- **Whisper 與 YouTube 字幕同路徑會互相覆寫**：英文影片的 Whisper 輸出是 `.en.srt`，與 YouTube 下載同名。尚未修正，風險與選項見 `docs/TODO.md` #17。
 - Whisper 輸出本身偏簡體，目前**沒有**套 OpenCC；是否做翻譯輸出（L2）或原始字幕（L3）繁化，風險與做法見 `docs/TODO.md` #14／#15。
 - `/api/ai-providers` 仍會把 `.env` 佔位字串視為已設定。
 - 「重置設定」未清 `useAiTranscription` / `whisperProvider` / `whisperApiKey`；切換歷史結果時 `SlideViewer` 的 `currentSlide` 不會重置。
