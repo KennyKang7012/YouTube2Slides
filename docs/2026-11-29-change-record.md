@@ -288,6 +288,14 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 - **驗收抓到 wiring bug**：`app.py` 原本以實例呼叫 `frame_extractor.resolve_frame_width()`，造成 `AttributeError`、job failed；改為直接 import 後通過。單元測試未覆蓋 wiring，屬於測試缺口（後續以 `frame_compression_settings()` seam 補上）。
 - **品質可調（後續）**：`FRAME_JPEG_QUALITY`（1–100，預設 85）由 `resolve_frame_quality()` 讀取，非法值回 85。實測 jNQ 1080p：q85 平均 121.3 KB／張、q80 平均 113.9 KB／張（低細節影片約 −6%；mNNs 約 −13%）。
 
+### 4.19 Production build 驗證（`chore/production-build-verification`，2026-11-30）
+
+- 流程：停掉 3000 dev server → `npm run build`（未設 `CI=true`）→ `python -m http.server 3001` 提供產物 → playwright 驗證 → 關閉 3001 → 用 herdr 在 `wF:p3` 重開 `npm start`。
+- 結果：建置 **20 秒**、產物 **938 KB**（`main.217fa057.js` 71.39 KB gzip、`main.801d9b31.css` 4.56 KB gzip）。先前「超過 7 分鐘未完成」未再現，且未改任何程式碼。
+- 產物驗證：`title`、`#root`、標題文字正常；在另一個 origin（3001）下仍從後端同步到 5 筆歷史，代表預設 `REACT_APP_API_URL` 與 CORS 在 production build 正常。
+- 警告：`ProcessingStatus.js` 有 3 個 eslint unused-var 警告（`useMemo`、`formatTimestamp`、`currentStepLabel`），不影響產物；但 `CI=true npm run build` 會因此失敗，另立 `docs/TODO.md` #18。
+- 限制：API 位址在建置時烘進 bundle，換後端需重新 build。
+
 ## 5. 驗收證據
 
 | 驗收項目 | 結果 |
@@ -362,6 +370,9 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 | 影格寬度映射 | 單元測試：360/480/720/1080 → 640/854/1280/1920；未知值回 1280；不放大 |
 | 1080p 實際輸出 | jNQ 1080p 下載為 1440×1080（片源寬度限制），輸出 1440×1080、平均 121.3 KB |
 | 量測（20 取樣） | 1280 q85 = 123.5 KB/張（1.21 GB/503 張）；1920 q85 = 225.3 KB（2.21 GB，×1.82）；1920 q80 = 195.7 KB（1.92 GB，×1.59） |
+| Production build | `npm run build` → 20 秒、938 KB；3 個 eslint 警告（不影響產物） |
+| Production 產物 smoke test | `http.server:3001` → title／`#root`／標題正常；新 origin 下同步到 5 筆歷史（API 與 CORS 正常） |
+| `FRAME_JPEG_QUALITY=80` 實測 | 獨立 8002 實例：jNQ 1080p 平均 113.9 KB/張（q85 為 121.3 KB，−6%） |
 
 ## 6. 測試影片與結果
 

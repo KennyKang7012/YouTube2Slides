@@ -23,7 +23,8 @@
 | ✅ | 7 | Ollama 模型清單硬寫 `localhost:8000` | P2 |
 | ⬜ | 8 | Ollama 選模型的競態（送出舊 provider 的模型名） | P2 |
 | ⬜ | 9 | `/api/ai-providers` 把佔位字串視為已設定 | P3 |
-| ⬜ | 10 | Production build 尚未乾淨重跑 | P3 |
+| ✅ | 10 | Production build 尚未乾淨重跑 | P3 |
+| ⬜ | 18 | 清理 eslint 未使用變數，讓 `CI=true` build 也能通過 | P3 |
 | ⬜ | 11 | README 未記載 `/api/translate` 的 400 行為 | P3 |
 | ⬜ | 12 | 重試參數不可配置 | P3 |
 
@@ -143,12 +144,16 @@
 - **做法**：排除常見佔位字串、檢查前綴（`sk-`、`AIza`）。
 - **驗證**：設一組佔位值 → 呼叫端點。
 
-### 10. Production build 尚未乾淨重跑 — ⬜
+### 10. Production build 尚未乾淨重跑 — ✅ 完成（`chore/production-build-verification`）
 
-- **位置**：`frontend`
-- **問題**：先前 `npm run build` 曾超過 7 分鐘未完成；dev compile 正常。**未曾成功驗證**。
-- **做法**：停掉 3000 的 dev server 後 `npm run build`，量測時間與錯誤。
-- **驗證**：build 成功、產物可開啟。
+- **做法**：停掉 3000 的 dev server → `npm run build`（未設 `CI=true`，避免警告被視為錯誤）→ 以 `python -m http.server 3001` 提供產物 → playwright 開啟驗證 → 關閉 3001 → 用 herdr 在 `wF:p3` 重開 `npm start`。
+- **結果**：
+  - 建置時間 **20 秒**（先前紀錄「超過 7 分鐘未完成」未再現；未改任何程式碼）。
+  - 產物 **938 KB**：`main.217fa057.js` 71.39 KB（gzip）、`main.801d9b31.css` 4.56 KB（gzip）。
+  - 產物可用：`title`、`#root`、標題文字正常；在 **另一個 origin（3001）** 下仍從後端同步到 5 筆歷史，代表 `REACT_APP_API_URL` 預設值與 CORS 在 production build 正常。
+  - 3 個 eslint 警告（`ProcessingStatus.js`：`useMemo`、`formatTimestamp`、`currentStepLabel` 未使用），不影響產物。
+- **衍生待辦 #18**：`CI=true npm run build` 會把警告視為錯誤而失敗；要讓 CI 可用需先清掉這三個未使用變數。
+- **限制**：production build 的 API 位址在建置時烘進 bundle，換後端要重新 build（`REACT_APP_API_URL`）。
 
 ### 11. README 未記載 `/api/translate` 的 400 行為 — ⬜
 
@@ -243,3 +248,10 @@
 
 - 舊 `.srt` 與 `.whisper.srt` 並存時，若使用者手動刪掉 sidecar，沿用會失效並重新轉錄。
 - `find_legacy_whisper_transcript()` 的語言名稱形式（`.Chinese.srt`）仍無 provider 資訊，沿用時無法驗證來源。
+
+### 18. 清理 eslint 未使用變數（讓 CI build 可用） — ⬜
+
+- **位置**：`frontend/src/components/ProcessingStatus.js`（`useMemo`、`formatTimestamp`、`currentStepLabel`）。
+- **問題**：`npm run build` 會過，但有 3 個警告；`CI=true npm run build` 會把警告視為錯誤而失敗，等於目前無法在 CI 建置。
+- **做法**：移除未使用的 import／變數（或實際使用它們），不要用 eslint-disable 掩蓋。
+- **驗證**：`CI=true npm run build` 成功；dev 頁面與 ProcessingStatus 進度顯示不受影響。
