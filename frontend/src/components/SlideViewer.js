@@ -1,8 +1,14 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import './SlideViewer.css';
+import { deleteVideo } from '../api/api';
+import {
+  getHistory,
+  deleteHistoryItem as deleteHistoryItemStorage,
+} from '../utils/historyManager';
 
 function SlideViewer({ result, onReset }) {
   const [currentSlide, setCurrentSlide] = useState(0);
+  const [clearingCache, setClearingCache] = useState(false);
 
   const frames = result?.frames || [];
   const title = result?.title || '';
@@ -11,6 +17,8 @@ function SlideViewer({ result, onReset }) {
   const ai_provider = result?.ai_provider || null;
   const video_id = result?.video_id || '';
   const translated_subtitle = result?.translated_subtitle || null;
+  const cache = result?.cache || null;
+  const cacheSig = cache?.signature || {};
   const frame = frames[currentSlide];
   const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 
@@ -62,7 +70,11 @@ function SlideViewer({ result, onReset }) {
       if (downloadBtn) downloadBtn.textContent = '⏳ 打包中...';
 
       // 呼叫後端 API 打包所有截圖
-      const response = await fetch(`${API_BASE_URL}/api/video/${video_id}/download-frames`);
+      const quality = result?.cache?.signature?.quality;
+      const qualityQuery = quality ? `?quality=${encodeURIComponent(quality)}` : '';
+      const response = await fetch(
+        `${API_BASE_URL}/api/video/${video_id}/download-frames${qualityQuery}`
+      );
 
       if (!response.ok) {
         throw new Error('打包失敗');
@@ -154,6 +166,34 @@ function SlideViewer({ result, onReset }) {
     }
   }, [currentSlide]);
 
+  const handleClearCache = async () => {
+    if (!video_id) return;
+    if (!window.confirm('確定要清除此影片的所有快取嗎？\n\n會刪除此影片的所有畫質結果、影片與字幕，下次需重新處理。')) {
+      return;
+    }
+    setClearingCache(true);
+    try {
+      await deleteVideo(video_id);
+      const history = getHistory();
+      const indices = history
+        .map((item, index) => ({ item, index }))
+        .filter(
+          ({ item }) =>
+            (item.videoId || item.result?.video_id || item.jobId) === video_id
+        )
+        .map(({ index }) => index)
+        .sort((a, b) => b - a);
+      indices.forEach((index) => deleteHistoryItemStorage(index));
+      onReset();
+      window.location.reload();
+    } catch (error) {
+      console.error('清除快取失敗:', error);
+      alert('清除快取失敗，請稍後再試');
+    } finally {
+      setClearingCache(false);
+    }
+  };
+
   const handleKeyPress = useCallback((e) => {
     if (e.key === 'ArrowRight') nextSlide();
     if (e.key === 'ArrowLeft') prevSlide();
@@ -202,9 +242,31 @@ function SlideViewer({ result, onReset }) {
         <p>
           第 {currentSlide + 1} 張，共 {total_frames} 張
         </p>
+        {cache && (
+          <p className="cache-info">
+            快取：
+            {cache.mode === 'partial'
+              ? 'partial（重用影片/截圖）'
+              : cache.mode === 'cache'
+                ? '完整命中'
+                : '全新處理'}
+            ｜{cacheSig.quality ? `${cacheSig.quality}p` : '未知畫質'}
+            ｜{cacheSig.translate_to ? `翻譯 ${cacheSig.translate_to}` : '不翻譯'}
+            {cacheSig.ai_provider ? `｜${cacheSig.ai_provider}` : ''}
+            {cacheSig.ai_model ? ` / ${cacheSig.ai_model}` : ''}
+            {cacheSig.reasoning_effort ? ` / ${cacheSig.reasoning_effort}` : ''}
+          </p>
+        )}
         <div className="header-actions">
           <button onClick={onReset} className="reset-btn">
             處理其他影片
+          </button>
+          <button
+            onClick={handleClearCache}
+            className="clear-cache-btn"
+            disabled={clearingCache}
+          >
+            {clearingCache ? '清除中...' : '清除此影片快取'}
           </button>
         </div>
       </div>

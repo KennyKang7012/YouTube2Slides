@@ -47,6 +47,7 @@ export const getDefaultSettings = () => {
     subtitleLanguages: ['zh-TW', 'en'],
     translateTo: '',
     generateOutline: false,
+    forceRetranslate: false,
     aiProvider: 'openai',
     aiModel: 'gpt-6-sol',
     reasoningEffort: 'medium',

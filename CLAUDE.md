@@ -80,7 +80,7 @@ OLLAMA_DEFAULT_MODEL=... # API 未指定 ai_model 時的預設（UI 會送自己
 8. **subtitle_optimizer.py**: 字幕斷行與格式優化
 
 **資料模型** (`backend/models/schemas.py`):
-- `ProcessVideoRequest`: 包含 `quality`, `subtitle_languages`, `translate_to`, `screenshot_position`, `generate_outline`, `ai_provider`, `ai_model`, `reasoning_effort`, `api_key`, `use_ai_transcription`, `whisper_provider`, `whisper_api_key`
+- `ProcessVideoRequest`: 包含 `quality`, `subtitle_languages`, `translate_to`, `screenshot_position`, `generate_outline`, `ai_provider`, `ai_model`, `reasoning_effort`, `api_key`, `force_retranslate`, `use_ai_transcription`, `whisper_provider`, `whisper_api_key`
 - `AIProvider` enum: `openai`, `claude`, `gemini`, `ollama`
 - `JobStatusResponse`: 包含 `job_id`, `status`, `progress`, `history` (進度事件列表), `result`
 
@@ -90,12 +90,14 @@ OLLAMA_DEFAULT_MODEL=... # API 未指定 ai_model 時的預設（UI 會送自己
 - `GET /api/jobs/{job_id}`: 查詢任務狀態
 - `GET /api/videos/history`: 取得處理歷史記錄（從 `storage/results/` 讀取）
 - `DELETE /api/video/{video_id}`: 刪除歷史記錄與檔案
-- `GET /api/video/{video_id}/download-frames`: 下載影格 ZIP 包
+- `GET /api/video/{video_id}/download-frames`: 下載影格 ZIP 包；可加 `?quality=1080` 只打包單一畫質
 - `GET /api/ai-providers`: 獲取可用 AI 提供商
 - `GET /api/ollama/models`: 獲取符合 `OLLAMA_CLOUD_ONLY` 的可用模型清單（embedding 一律排除）
 
 **重要邏輯**:
-- **Job 狀態儲存在記憶體** (`jobs: Dict`): 後端重啟後 job 狀態消失，但結果已持久化至 `storage/results/{video_id}_{quality}.json`
+- **Job 狀態儲存在記憶體** (`jobs: Dict`): 後端重啟後 job 狀態消失，但結果已持久化至 `storage/results/{video_id}_{quality}.json`（含 `signature` 與 `cache` metadata）
+- **分層快取**：完整 signature 相符才直接回結果；base signature 相同但翻譯/大綱參數不同時，重用影片/字幕/截圖，只重跑翻譯/大綱。詳見 `docs/video_processing_cache.md`
+- **強制重新翻譯**：`force_retranslate=true` 會跳過完整結果快取與翻譯快取，但盡量重用已存在的影片/截圖
 - **AI 翻譯觸發條件**（`process_video_task()`）: 需要 `request.generate_outline and request.ai_provider` 同時為真；否則使用 Google Translate
 - **OpenAI 使用 Responses API**：`client.responses.create()`、預設模型 `gpt-6-sol`、`reasoning_effort` 支援 `none/low/medium/high/xhigh/max`（預設 `medium`）；舊模型（gpt-4o 等）不送 reasoning 參數
 - **AI 翻譯錯誤處理**：若例外穿出 `translate_batch()`，`app.py` 會降級至 Google Translate；但單一批次內的錯誤目前會被 `translate_batch()` 吞掉並回填原文（已知限制）
@@ -107,7 +109,11 @@ OLLAMA_DEFAULT_MODEL=... # API 未指定 ai_model 時的預設（UI 會送自己
 1. **VideoInput.js**: 影片 URL 輸入表單（畫質、字幕語言、翻譯選項、AI 設定）
 2. **ProcessingStatus.js**: 每 2 秒輪詢 `/api/jobs/{job_id}` 顯示進度
 3. **SlideViewer.js**: 投影片檢視器（鍵盤導航、縮圖、字幕同步、AI 大綱）
-4. **Sidebar.js**: 歷史記錄側邊欄（資料夾管理、拖放排序）
+4. **Sidebar.js**: 歷史記錄側邊欄
+   - 資料夾：新增（📁+）、重新命名（✏️）、刪除（項目移到未分類）、展開/收合
+   - 拖放：項目拖到資料夾可移動；拖到「未分類」可移出；同一分類內拖曳可排序
+   - 刪除單一影片：呼叫 `DELETE /api/video/{video_id}`，刪除所有畫質與檔案；只移除該筆歷史，同影片其他歷史可能失效
+   - 清除全部：逐筆呼叫 DELETE，清空 localStorage `videoHistory` 與 `lastHistorySync`；**不刪資料夾定義**
 
 **工具函數** (`frontend/src/utils/`):
 
@@ -129,13 +135,16 @@ OLLAMA_DEFAULT_MODEL=... # API 未指定 ai_model 時的預設（UI 會送自己
 ```
 storage/
 ├── results/
-│   └── {video_id}_{quality}.json  # 持久化處理結果（歷史記錄來源）
+│   └── {video_id}_{quality}.json  # signature + cache + result（歷史記錄來源）
 ├── subtitles/
 │   ├── {video_id}.{lang}.srt      # 原始或 Whisper 字幕
 │   ├── {video_id}.{lang}.optimized.srt
-│   └── {video_id}.{lang}.translated.srt
+│   ├── {video_id}.{lang}.translated.srt
+│   └── {video_id}.{lang}.translated.meta.json
 ├── frames/
-│   └── {video_id}_frame_0001_{timestamp}s.jpg
+│   └── {video_id}/
+│       └── {quality}/
+│           └── frame_0001_{timestamp}s.jpg
 ├── videos/
 │   └── {video_id}.{mp4|webm|mkv}  # 實際容器由 yt-dlp 合併結果決定
 └── audio/
@@ -193,7 +202,7 @@ cd backend && uv sync
 
 ## 已知限制（2026-11-29）
 
-- 結果快取 key 只有 `video_id + quality`；切換 `translate_to` / `ai_provider` / `ai_model` / `reasoning_effort` 仍會回舊結果。
+- 舊版結果沒有 `signature`、舊翻譯沒有 metadata：升級後第一次請求會完整重跑／重新翻譯一次。
 - Google Translate 429 時 `translator.py` 會靜默回原文。
 - `translate_batch()` 的單批錯誤會回填原文；只有例外穿出才觸發 Google 降級。
 - 截圖最後受 `compress_frame(max_width=1280)` 限制，1080p 來源實際 frame 仍可能是 1280 寬。
@@ -202,6 +211,7 @@ cd backend && uv sync
 - 「重置設定」未清 `useAiTranscription` / `whisperProvider` / `whisperApiKey`；切換歷史結果時 `SlideViewer` 的 `currentSlide` 不會重置。
 - `VideoInput.js` 取得 Ollama 模型清單仍硬寫 `http://localhost:8000`。
 - OpenAI Responses API 需 `openai>=2.37.0`（本專案目前 2.37.0）。
+- 舊版扁平 frame 檔仍保留；新結果使用 `{video_id}/{quality}/`。清除快取會同時處理兩種格式。
 
 ## 測試
 

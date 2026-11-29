@@ -7,6 +7,7 @@ function VideoInput({ onSubmit }) {
   const [quality, setQuality] = useState('720');
   const [translateTo, setTranslateTo] = useState('');
   const [generateOutline, setGenerateOutline] = useState(false);
+  const [forceRetranslate, setForceRetranslate] = useState(false);
   const [aiProvider, setAiProvider] = useState('openai');
   const [aiModel, setAiModel] = useState('gpt-6-sol');
   const [reasoningEffort, setReasoningEffort] = useState('medium');
@@ -29,6 +30,7 @@ function VideoInput({ onSubmit }) {
       if (savedSettings.screenshotPosition) setScreenshotPosition(savedSettings.screenshotPosition);
       if (savedSettings.screenshotOffset !== undefined) setScreenshotOffset(savedSettings.screenshotOffset);
       if (savedSettings.generateOutline !== undefined) setGenerateOutline(savedSettings.generateOutline);
+      if (savedSettings.forceRetranslate !== undefined) setForceRetranslate(savedSettings.forceRetranslate);
       if (savedSettings.aiProvider) setAiProvider(savedSettings.aiProvider);
       if (savedSettings.aiModel) setAiModel(savedSettings.aiModel);
       if (savedSettings.reasoningEffort) setReasoningEffort(savedSettings.reasoningEffort);
@@ -86,6 +88,7 @@ function VideoInput({ onSubmit }) {
       screenshotPosition,
       screenshotOffset,
       generateOutline,
+      forceRetranslate,
       aiProvider,
       aiModel,
       reasoningEffort,
@@ -108,6 +111,7 @@ function VideoInput({ onSubmit }) {
       ai_model: generateOutline ? (aiModel || null) : null,
       reasoning_effort: generateOutline && aiProvider === 'openai' && (!aiModel || aiModel.startsWith('gpt-6')) && reasoningEffort ? reasoningEffort : null,
       api_key: generateOutline ? apiKey : null,
+      force_retranslate: forceRetranslate,
       use_ai_transcription: useAiTranscription,
       whisper_provider: useAiTranscription ? whisperProvider : null,
       whisper_api_key: useAiTranscription ? whisperApiKey : null,
@@ -177,6 +181,7 @@ function VideoInput({ onSubmit }) {
       setScreenshotPosition('middle');
       setScreenshotOffset(0);
       setGenerateOutline(defaults.generateOutline);
+      setForceRetranslate(defaults.forceRetranslate || false);
       setAiProvider(defaults.aiProvider);
       setAiModel(defaults.aiModel);
       setReasoningEffort(defaults.reasoningEffort || 'medium');
@@ -321,6 +326,17 @@ function VideoInput({ onSubmit }) {
               onChange={(e) => setGenerateOutline(e.target.checked)}
             />
             <span>AI 翻譯 & 生成 AI 影片大綱</span>
+          </label>
+        </div>
+
+        <div className="form-group">
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={forceRetranslate}
+              onChange={(e) => setForceRetranslate(e.target.checked)}
+            />
+            <span>強制重新翻譯（忽略翻譯/結果快取，重用影片與截圖）</span>
           </label>
         </div>
 

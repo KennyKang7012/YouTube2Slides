@@ -15,6 +15,7 @@ import uuid
 import zipfile
 import io
 import json
+import re
 from pathlib import Path
 from datetime import datetime
 from typing import Dict, List
@@ -75,9 +76,402 @@ jobs: Dict[str, Dict] = {}
 HISTORY_MAX_ENTRIES = 200  # Increased to keep more history events
 RESULTS_DIR = Path("../storage/results")
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+SUBTITLE_DIR = Path("../storage/subtitles")
+SUBTITLE_DIR.mkdir(parents=True, exist_ok=True)
+
+CACHE_VERSION = 2
+TRANSLATION_META_VERSION = 1
+
+BASE_SIGNATURE_KEYS = (
+    "version",
+    "quality",
+    "screenshot_position",
+    "screenshot_offset",
+    "subtitle_languages",
+    "use_ai_transcription",
+    "whisper_provider",
+)
+TRANSLATION_SIGNATURE_KEYS = (
+    "translate_to",
+    "generate_outline",
+    "ai_provider",
+    "ai_model",
+    "reasoning_effort",
+)
 
 
-def save_result_to_file(job_id: str, video_id: str, result_data: dict, quality: str = "720"):
+def build_request_signature(request: ProcessVideoRequest) -> dict:
+    """Identify the result-affecting request parameters (no API keys)."""
+    ai_enabled = bool(request.generate_outline and request.ai_provider)
+    use_whisper = bool(request.use_ai_transcription)
+    return {
+        "version": CACHE_VERSION,
+        "quality": request.quality.value,
+        "translate_to": request.translate_to or None,
+        "generate_outline": bool(request.generate_outline),
+        "ai_provider": request.ai_provider.value if ai_enabled else None,
+        "ai_model": (request.ai_model or None) if ai_enabled else None,
+        "reasoning_effort": (
+            request.reasoning_effort.value if request.reasoning_effort else None
+        ) if ai_enabled else None,
+        "screenshot_position": request.screenshot_position.value,
+        "screenshot_offset": request.screenshot_offset,
+        "subtitle_languages": None if use_whisper else request.subtitle_languages,
+        "use_ai_transcription": use_whisper,
+        "whisper_provider": (
+            (request.whisper_provider.value if request.whisper_provider else "openai")
+            if use_whisper else None
+        ),
+    }
+
+
+def _signature_matches(cached: dict, current: dict, keys) -> bool:
+    cached = cached or {}
+    return all(cached.get(key) == current.get(key) for key in keys)
+
+
+def full_signature_matches(cached: dict, current: dict) -> bool:
+    return _signature_matches(cached, current, current.keys())
+
+
+def base_signature_matches(cached: dict, current: dict) -> bool:
+    return _signature_matches(cached, current, BASE_SIGNATURE_KEYS)
+
+
+def translation_signature(request: ProcessVideoRequest, source_lang: str, provider_override=None) -> dict:
+    """Translation cache fingerprint; provider_override records a Google fallback."""
+    ai_enabled = bool(request.generate_outline and request.ai_provider)
+    if provider_override:
+        provider = provider_override
+        if provider == "google":
+            model = None
+            effort = None
+        else:
+            model = request.ai_model or None
+            effort = request.reasoning_effort.value if request.reasoning_effort else None
+    elif ai_enabled:
+        provider = request.ai_provider.value
+        model = request.ai_model or None
+        effort = request.reasoning_effort.value if request.reasoning_effort else None
+    else:
+        provider = "google"
+        model = None
+        effort = None
+    return {
+        "version": TRANSLATION_META_VERSION,
+        "source_lang": source_lang,
+        "target_lang": request.translate_to or None,
+        "provider": provider,
+        "model": model,
+        "reasoning_effort": effort,
+    }
+
+
+def translation_meta_path(video_id: str, target_lang: str) -> Path:
+    return SUBTITLE_DIR / f"{video_id}.{target_lang}.translated.meta.json"
+
+
+def write_translation_meta(
+    video_id: str,
+    request: ProcessVideoRequest,
+    source_lang: str,
+    provider_used: str,
+):
+    if not request.translate_to:
+        return
+    meta_path = translation_meta_path(video_id, request.translate_to)
+    try:
+        meta_path.write_text(
+            json.dumps(
+                translation_signature(request, source_lang, provider_used),
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+    except Exception as e:
+        print(f"[Cache] Failed to write translation metadata: {e}")
+
+
+def load_cached_translation(
+    video_id: str,
+    request: ProcessVideoRequest,
+    source_lang: str,
+    expected_count: int,
+    force: bool = False,
+):
+    """Return cached translated texts only when the translation fingerprint matches."""
+    if force or not request.translate_to:
+        return None
+    srt_path = SUBTITLE_DIR / f"{video_id}.{request.translate_to}.translated.srt"
+    meta_path = translation_meta_path(video_id, request.translate_to)
+    if not srt_path.exists() or not meta_path.exists():
+        return None
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        if meta != translation_signature(request, source_lang):
+            return None
+        cached_segs = subtitle_processor.parse_srt(str(srt_path))
+        cached_texts = [seg.text for seg in cached_segs]
+        if len(cached_texts) != expected_count:
+            print(
+                f"[Cache] Translation cache length mismatch "
+                f"({len(cached_texts)} vs {expected_count}), will re-translate"
+            )
+            return None
+        return cached_texts
+    except Exception as e:
+        print(f"[Cache] Failed to load cached translation: {e}, will re-translate")
+        return None
+
+
+def write_translated_srt(path: str, segments, texts) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        for i, (seg, text) in enumerate(zip(segments, texts)):
+            f.write(f"{i + 1}\n")
+            f.write(
+                f"{subtitle_processor._format_timestamp(seg.start_time)} --> "
+                f"{subtitle_processor._format_timestamp(seg.end_time)}\n"
+            )
+            f.write(f"{text}\n\n")
+
+
+def translate_subtitle_texts(
+    texts: List[str],
+    source_lang: str,
+    request: ProcessVideoRequest,
+    job_id: str,
+    progress_start: int = 68,
+    progress_span: int = 4,
+):
+    """Translate texts and return (texts, effective_provider)."""
+
+    def translation_progress(percent):
+        log_job_progress(
+            job_id,
+            step="translate",
+            progress=progress_start + int(percent * progress_span / 100),
+            message=f"翻譯字幕中... {int(percent)}%",
+        )
+
+    if request.generate_outline and request.ai_provider:
+        try:
+            log_job_progress(
+                job_id,
+                step="translate",
+                progress=progress_start + 1,
+                message=f"使用 {request.ai_provider.value} 翻譯字幕...",
+            )
+            translated = ai_translator.translate_batch(
+                texts,
+                source_lang=source_lang,
+                target_lang=request.translate_to,
+                provider=request.ai_provider,
+                model=request.ai_model,
+                api_key=request.api_key,
+                reasoning_effort=request.reasoning_effort.value if request.reasoning_effort else None,
+            )
+            return translated, request.ai_provider.value
+        except Exception as e:
+            print(f"AI translation failed, falling back to Google Translate: {str(e)}")
+
+    translated = translator.batch_translate(
+        texts,
+        source_lang=source_lang,
+        target_lang=request.translate_to,
+        progress_callback=translation_progress,
+    )
+    return translated, "google"
+
+
+def reprocess_translation_and_outline(
+    job_id: str,
+    request: ProcessVideoRequest,
+    cached: dict,
+    video_info: dict,
+    signature: dict,
+    start_time: float,
+) -> bool:
+    """Reuse cached video/subtitles/frames and rerun translation/outline only."""
+    cached_result = cached.get("result") or {}
+    frames = cached_result.get("frames") or []
+    subtitles = cached_result.get("subtitles") or {}
+    if not frames or not subtitles:
+        return False
+    if not all(Path(frame.get("path", "")).exists() for frame in frames):
+        return False
+
+    source_lang, source_path = next(iter(subtitles.items()))
+    if not Path(source_path).exists():
+        return False
+
+    video_id = cached.get("video_id") or cached_result.get("video_id")
+    if not video_id:
+        return False
+    title = cached_result.get("title") or video_info.get("title", "")
+    segments = subtitle_processor.parse_srt(source_path)
+    original_texts = [frame.get("subtitle", "") for frame in frames]
+    if len(segments) != len(original_texts):
+        print(
+            f"[Cache] Cannot partial-reprocess: segments={len(segments)} "
+            f"frames={len(original_texts)}"
+        )
+        return False
+
+    log_job_progress(
+        job_id,
+        step="translate",
+        progress=70,
+        message="快取參數不同：重用影片與截圖，重新處理翻譯/大綱...",
+    )
+    if request.force_retranslate:
+        log_job_progress(
+            job_id,
+            step="translate",
+            progress=70,
+            message="強制重新翻譯：忽略翻譯快取...",
+        )
+
+    translated_texts = None
+    translated_path = None
+    if request.translate_to:
+        translated_path = str(
+            SUBTITLE_DIR / f"{video_id}.{request.translate_to}.translated.srt"
+        )
+        cached_translation = load_cached_translation(
+            video_id,
+            request,
+            source_lang,
+            len(original_texts),
+            force=request.force_retranslate,
+        )
+        if cached_translation is not None:
+            translated_texts = cached_translation
+            log_job_progress(
+                job_id,
+                step="translate",
+                progress=72,
+                message="已載入快取翻譯，略過重新翻譯",
+            )
+        else:
+            translated_texts, provider_used = translate_subtitle_texts(
+                original_texts,
+                source_lang,
+                request,
+                job_id,
+                progress_start=70,
+                progress_span=10,
+            )
+            write_translated_srt(translated_path, segments, translated_texts)
+            write_translation_meta(video_id, request, source_lang, provider_used)
+            log_job_progress(
+                job_id,
+                step="translate",
+                progress=82,
+                message="字幕翻譯完成",
+            )
+    else:
+        log_job_progress(
+            job_id,
+            step="translate",
+            progress=72,
+            message="未啟用字幕翻譯，略過此步驟",
+        )
+
+    ai_outline = None
+    ai_provider_used = None
+    if request.generate_outline and request.ai_provider:
+        log_job_progress(
+            job_id,
+            step="ai_outline",
+            progress=92,
+            message=f"使用 {request.ai_provider.value} 產生大綱...",
+        )
+        try:
+            outline_result = ai_outline_service.generate_outline(
+                video_title=title,
+                video_description=video_info.get("description", ""),
+                subtitles=[seg.text for seg in segments],
+                provider=request.ai_provider.value,
+                model=request.ai_model,
+                api_key=request.api_key,
+                reasoning_effort=request.reasoning_effort.value if request.reasoning_effort else None,
+            )
+            ai_outline = outline_result.get("outline")
+            ai_provider_used = outline_result.get("provider")
+            log_job_progress(
+                job_id,
+                step="ai_outline",
+                progress=95,
+                message="AI 大綱產生完成",
+            )
+        except Exception as e:
+            print(f"AI outline generation failed: {str(e)}")
+            log_job_progress(
+                job_id,
+                step="ai_outline",
+                progress=95,
+                message="AI 大綱產生失敗，略過",
+            )
+    else:
+        log_job_progress(
+            job_id,
+            step="ai_outline",
+            progress=92,
+            message="未啟用 AI 大綱，略過此步驟",
+        )
+
+    for i, frame in enumerate(frames):
+        if translated_texts is not None and i < len(translated_texts):
+            frame["subtitle_translated"] = translated_texts[i]
+        else:
+            frame.pop("subtitle_translated", None)
+
+    cached_result["frames"] = frames
+    cached_result["total_frames"] = len(frames)
+    cached_result["ai_outline"] = ai_outline
+    cached_result["ai_provider"] = ai_provider_used
+    cached_result["translated_subtitle"] = translated_path
+    cached_result["processing_time"] = time.time() - start_time
+    cache_info = {
+        "mode": "partial",
+        "signature": signature,
+        "note": "reused video/subtitles/frames; reran translation/outline",
+    }
+    cached_result["cache"] = cache_info
+    jobs[job_id]["result"] = cached_result
+    save_result_to_file(
+        job_id,
+        video_id,
+        cached_result,
+        quality=request.quality.value,
+        signature=signature,
+        cache_info=cache_info,
+    )
+    log_job_progress(
+        job_id,
+        step="finalize",
+        progress=98,
+        message="整理處理結果...",
+    )
+    log_job_progress(
+        job_id,
+        step="complete",
+        status=JobStatus.COMPLETED,
+        progress=100,
+        message="已更新翻譯/大綱（重用影片與截圖）",
+    )
+    return True
+
+
+def save_result_to_file(
+    job_id: str,
+    video_id: str,
+    result_data: dict,
+    quality: str = "720",
+    signature: dict = None,
+    cache_info: dict = None,
+):
     """Save processing result to a JSON file for persistence"""
     try:
         result_file = RESULTS_DIR / f"{video_id}_{quality}.json"
@@ -86,7 +480,9 @@ def save_result_to_file(job_id: str, video_id: str, result_data: dict, quality: 
             "video_id": video_id,
             "quality": quality,
             "timestamp": datetime.utcnow().isoformat() + "Z",
-            "result": result_data
+            "signature": signature or {},
+            "cache": cache_info or {},
+            "result": result_data,
         }
         with open(result_file, 'w', encoding='utf-8') as f:
             json.dump(result_with_metadata, f, ensure_ascii=False, indent=2)
@@ -235,25 +631,51 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
             message="影片資訊擷取完成"
         )
 
-        # Check for cached result — skip all processing if already done (quality-aware)
+        # Layered cache: full hit, or reuse video/subtitles/frames and rerun translation/outline.
         quality = request.quality.value
+        signature = build_request_signature(request)
         result_file = RESULTS_DIR / f"{video_id}_{quality}.json"
+        cached = None
         if result_file.exists():
             try:
                 with open(result_file, 'r', encoding='utf-8') as f:
                     cached = json.load(f)
-                cached_result = cached.get('result', {})
+            except Exception as e:
+                print(f"[Cache] Failed to load cached result for {video_id}, proceeding with full processing: {e}")
+
+        if cached:
+            cached_sig = cached.get("signature") or {}
+            if not request.force_retranslate and full_signature_matches(cached_sig, signature):
+                cached_result = cached.get("result") or {}
+                cached_result["cache"] = {
+                    "mode": "cache",
+                    "signature": cached_sig,
+                    "cached_at": cached.get("timestamp"),
+                }
                 jobs[job_id]["result"] = cached_result
                 log_job_progress(
                     job_id,
                     step="complete",
                     status=JobStatus.COMPLETED,
                     progress=100,
-                    message="已載入快取結果，略過重新處理"
+                    message="已載入完整快取結果，略過重新處理"
                 )
                 return
-            except Exception as e:
-                print(f"[Cache] Failed to load cached result for {video_id}, proceeding with full processing: {e}")
+
+            if base_signature_matches(cached_sig, signature):
+                log_job_progress(
+                    job_id,
+                    step="translate",
+                    progress=65,
+                    message="快取基礎相同：重用影片/字幕/截圖，準備重跑翻譯或大綱...",
+                )
+                if reprocess_translation_and_outline(
+                    job_id, request, cached, video_info, signature, start_time
+                ):
+                    return
+                print("[Cache] Partial reprocess not possible; falling back to full processing")
+            else:
+                print("[Cache] Base signature differs; running full processing")
 
         log_job_progress(
             job_id,
@@ -462,84 +884,45 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
         translated_subtitle_texts = None
         translated_subtitle_path = None
         if request.translate_to:
-            translated_subtitle_dir = Path("../storage/subtitles")
-            translated_subtitle_path = str(translated_subtitle_dir / f"{video_id}.{request.translate_to}.translated.srt")
-
-            # Reuse existing translation — subtitles are quality-independent, no need to re-translate
-            if Path(translated_subtitle_path).exists():
-                try:
-                    cached_segs = subtitle_processor.parse_srt(translated_subtitle_path)
-                    cached_texts = [seg.text for seg in cached_segs]
-                    if len(cached_texts) == len(original_subtitle_texts):
-                        translated_subtitle_texts = cached_texts
-                        log_job_progress(
-                            job_id,
-                            step="translate",
-                            progress=72,
-                            message="已載入快取翻譯，略過重新翻譯"
-                        )
-                    else:
-                        print(f"[Cache] Translation cache length mismatch ({len(cached_texts)} vs {len(original_subtitle_texts)}), will re-translate")
-                except Exception as e:
-                    print(f"[Cache] Failed to load cached translation: {e}, will re-translate")
-
-            if translated_subtitle_texts is None:
+            translated_subtitle_path = str(
+                SUBTITLE_DIR / f"{video_id}.{request.translate_to}.translated.srt"
+            )
+            cached_translation = load_cached_translation(
+                video_id,
+                request,
+                primary_lang,
+                len(original_subtitle_texts),
+                force=request.force_retranslate,
+            )
+            if cached_translation is not None:
+                translated_subtitle_texts = cached_translation
+                log_job_progress(
+                    job_id,
+                    step="translate",
+                    progress=72,
+                    message="已載入快取翻譯，略過重新翻譯"
+                )
+            else:
                 log_job_progress(
                     job_id,
                     step="translate",
                     progress=68,
                     message=f"翻譯字幕成 {request.translate_to}..."
                 )
-
-                def translation_progress(percent):
-                    # Map translation progress (0-100%) to job progress (68-72%)
-                    job_progress = 68 + int(percent * 0.04)
-                    log_job_progress(
-                        job_id,
-                        step="translate",
-                        progress=job_progress,
-                        message=f"翻譯字幕中... {int(percent)}%"
-                    )
-
-                if request.generate_outline and request.ai_provider:
-                    try:
-                        log_job_progress(
-                            job_id,
-                            step="translate",
-                            progress=69,
-                            message=f"使用 {request.ai_provider.value} 翻譯字幕..."
-                        )
-                        translated_subtitle_texts = ai_translator.translate_batch(
-                            original_subtitle_texts,
-                            source_lang=primary_lang,
-                            target_lang=request.translate_to,
-                            provider=request.ai_provider,
-                            model=request.ai_model,
-                            api_key=request.api_key,
-                            reasoning_effort=request.reasoning_effort.value if request.reasoning_effort else None
-                        )
-                    except Exception as e:
-                        print(f"AI translation failed, falling back to Google Translate: {str(e)}")
-                        translated_subtitle_texts = translator.batch_translate(
-                            original_subtitle_texts,
-                            source_lang=primary_lang,
-                            target_lang=request.translate_to,
-                            progress_callback=translation_progress
-                        )
-                else:
-                    translated_subtitle_texts = translator.batch_translate(
-                        original_subtitle_texts,
-                        source_lang=primary_lang,
-                        target_lang=request.translate_to,
-                        progress_callback=translation_progress
-                    )
-
-                with open(translated_subtitle_path, 'w', encoding='utf-8') as f:
-                    for i, (seg, text) in enumerate(zip(segments, translated_subtitle_texts)):
-                        f.write(f"{i + 1}\n")
-                        f.write(f"{subtitle_processor._format_timestamp(seg.start_time)} --> {subtitle_processor._format_timestamp(seg.end_time)}\n")
-                        f.write(f"{text}\n\n")
-
+                translated_subtitle_texts, provider_used = translate_subtitle_texts(
+                    original_subtitle_texts,
+                    primary_lang,
+                    request,
+                    job_id,
+                    progress_start=68,
+                    progress_span=4,
+                )
+                write_translated_srt(
+                    translated_subtitle_path, segments, translated_subtitle_texts
+                )
+                write_translation_meta(
+                    video_id, request, primary_lang, provider_used
+                )
                 log_job_progress(
                     job_id,
                     step="translate",
@@ -665,6 +1048,11 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
             progress=98,
             message="整理處理結果..."
         )
+        cache_info = {
+            "mode": "fresh",
+            "signature": signature,
+            "note": "full processing",
+        }
         result = ProcessVideoResponse(
             video_id=video_id,
             title=title,
@@ -674,14 +1062,22 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
             processing_time=processing_time,
             ai_outline=ai_outline,
             ai_provider=ai_provider_used,
-            translated_subtitle=translated_subtitle_path
+            translated_subtitle=translated_subtitle_path,
+            cache=cache_info,
         )
 
         result_dict = result.dict()
         jobs[job_id]["result"] = result_dict
 
         # Save result to file for persistence
-        save_result_to_file(job_id, video_id, result_dict, quality=request.quality.value)
+        save_result_to_file(
+            job_id,
+            video_id,
+            result_dict,
+            quality=request.quality.value,
+            signature=signature,
+            cache_info=cache_info,
+        )
 
         log_job_progress(
             job_id,
@@ -795,24 +1191,53 @@ async def get_ai_providers():
 
 
 @app.get("/api/video/{video_id}/download-frames")
-async def download_all_frames(video_id: str):
+async def download_all_frames(video_id: str, quality: str = None):
     """
-    Download all frames for a video as a ZIP file
+    Download frames for a video as a ZIP file.
+
+    New layout: storage/frames/{video_id}/{quality}/frame_*.jpg
+    Optional quality limits the ZIP to one quality; otherwise all qualities
+    are packed with their relative paths.
     """
     try:
-        # 檢查兩種可能的目錄結構
-        frames_dir_nested = Path(f"../storage/frames/{video_id}")
-        frames_dir_flat = Path("../storage/frames")
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", video_id or ""):
+            raise HTTPException(status_code=400, detail="Invalid video_id")
+        if quality and quality not in ("360", "480", "720", "1080"):
+            raise HTTPException(status_code=400, detail="Invalid quality")
 
+        frames_root = Path("../storage/frames")
+        video_dir = frames_root / video_id
         frame_files = []
+        zip_root = None
 
-        # 優先檢查巢狀結構
-        if frames_dir_nested.exists() and frames_dir_nested.is_dir():
-            frame_files = list(frames_dir_nested.glob("*.jpg")) + list(frames_dir_nested.glob("*.png"))
+        # New nested layout
+        if video_dir.exists() and video_dir.is_dir():
+            base = video_dir / quality if quality else video_dir
+            if base.exists() and base.is_dir():
+                frame_files = sorted(
+                    list(base.rglob("*.jpg")) + list(base.rglob("*.png"))
+                )
+                zip_root = base
 
-        # 如果沒有找到，檢查扁平結構（檔名包含 video_id）
-        if not frame_files and frames_dir_flat.exists():
-            frame_files = list(frames_dir_flat.glob(f"{video_id}_*.jpg")) + list(frames_dir_flat.glob(f"{video_id}_*.png"))
+        # Legacy flat layout fallback
+        if not frame_files and frames_root.exists():
+            if quality:
+                frame_files = sorted(
+                    list(frames_root.glob(f"{video_id}_{quality}_frame_*.jpg"))
+                    + list(frames_root.glob(f"{video_id}_{quality}_frame_*.png"))
+                )
+            if not frame_files:
+                frame_files = sorted(
+                    list(frames_root.glob(f"{video_id}_frame_*.jpg"))
+                    + list(frames_root.glob(f"{video_id}_frame_*.png"))
+                )
+            if not frame_files and not quality:
+                frame_files = sorted(
+                    list(frames_root.glob(f"{video_id}_*.jpg"))
+                    + list(frames_root.glob(f"{video_id}_*.png"))
+                )
+            if frame_files:
+                zip_root = frames_root
 
         if not frame_files:
             raise HTTPException(status_code=404, detail=f"No frames found for video {video_id}")
@@ -821,19 +1246,22 @@ async def download_all_frames(video_id: str):
         zip_buffer = io.BytesIO()
 
         with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
-            for frame_file in sorted(frame_files):
-                # 將檔案加入 ZIP，使用相對路徑作為 ZIP 內的檔名
-                zip_file.write(frame_file, frame_file.name)
+            for frame_file in frame_files:
+                arcname = (
+                    frame_file.relative_to(zip_root).as_posix()
+                    if zip_root else frame_file.name
+                )
+                zip_file.write(frame_file, arcname)
 
         # 將指標移到開頭
         zip_buffer.seek(0)
 
-        # 回傳 ZIP 檔案
+        filename = f"{video_id}_{quality}_frames.zip" if quality else f"{video_id}_frames.zip"
         return StreamingResponse(
             zip_buffer,
             media_type="application/zip",
             headers={
-                "Content-Disposition": f"attachment; filename={video_id}_frames.zip"
+                "Content-Disposition": f"attachment; filename={filename}"
             }
         )
 
@@ -865,10 +1293,11 @@ async def delete_video(video_id: str):
                 video_file.unlink()
                 deleted_items["video"] = True
 
-        # Delete subtitle files
+        # Delete subtitle files and translation metadata
         subtitles_dir = Path(f"../storage/subtitles")
         if subtitles_dir.exists():
             subtitle_files = list(subtitles_dir.glob(f"{video_id}*.srt"))
+            subtitle_files += list(subtitles_dir.glob(f"{video_id}*.translated.meta.json"))
             for subtitle_file in subtitle_files:
                 subtitle_file.unlink()
                 deleted_items["subtitles"] += 1
