@@ -20,11 +20,37 @@ FRAME_WIDTH_BY_QUALITY = {
 }
 DEFAULT_FRAME_WIDTH = 1280
 
+# 影格 JPEG 品質；1080p 輸出原生寬度後 storage 約 ×1.82，
+# 可用 FRAME_JPEG_QUALITY 調降（q80 約 ×1.59）。
+DEFAULT_FRAME_JPEG_QUALITY = 85
+
 
 def resolve_frame_width(quality) -> int:
     """把畫質參數（`"1080"` 等）轉成影格目標寬度；未知值回 1280。"""
     key = str(quality or "").strip()
     return FRAME_WIDTH_BY_QUALITY.get(key, DEFAULT_FRAME_WIDTH)
+
+
+def resolve_frame_quality() -> int:
+    """讀 `FRAME_JPEG_QUALITY`（1–100）；未設定或非法值回預設 85。"""
+    raw = (os.getenv("FRAME_JPEG_QUALITY") or "").strip()
+    if not raw:
+        return DEFAULT_FRAME_JPEG_QUALITY
+    try:
+        value = int(raw)
+    except ValueError:
+        print(
+            f"[Frames] Invalid FRAME_JPEG_QUALITY={raw!r}; "
+            f"using {DEFAULT_FRAME_JPEG_QUALITY}"
+        )
+        return DEFAULT_FRAME_JPEG_QUALITY
+    if not 1 <= value <= 100:
+        print(
+            f"[Frames] FRAME_JPEG_QUALITY out of range ({value}); "
+            f"using {DEFAULT_FRAME_JPEG_QUALITY}"
+        )
+        return DEFAULT_FRAME_JPEG_QUALITY
+    return value
 
 
 class FrameExtractor:
