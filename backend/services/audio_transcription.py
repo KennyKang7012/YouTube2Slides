@@ -156,7 +156,9 @@ class AudioTranscriptionService:
         Returns:
             Path to SRT file
         """
-        srt_path = self.subtitle_dir / f"{video_id}.{language}.srt"
+        # `.whisper.srt` 後綴用來與 YouTube 下載的 `{video}.{lang}.srt` 區分，
+        # 兩者同語言時才不會互相覆寫（見 docs/TODO.md #17）。
+        srt_path = self.subtitle_dir / f"{video_id}.{language}.whisper.srt"
 
         segments = transcription['segments']
 
