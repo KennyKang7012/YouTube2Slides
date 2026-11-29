@@ -80,7 +80,9 @@ SUBTITLE_DIR = Path("../storage/subtitles")
 SUBTITLE_DIR.mkdir(parents=True, exist_ok=True)
 
 CACHE_VERSION = 2
-TRANSLATION_META_VERSION = 1
+# 2: 翻譯失敗會被標記為 partial 且不寫 metadata。版本 1 的 metadata 可能來自
+# 「靜默回原文但寫入成功 fingerprint」的舊版流程，升級後一律視為失效重翻一次。
+TRANSLATION_META_VERSION = 2
 
 BASE_SIGNATURE_KEYS = (
     "version",
@@ -242,6 +244,35 @@ def is_partial_translation(result) -> bool:
         return False
     translation = result.get("translation") or {}
     return translation.get("status") == "partial"
+
+
+def is_legacy_translation_result(result) -> bool:
+    """判斷 PR #7 之前產生的結果：有翻譯內容，卻沒有 `translation` 欄位。
+
+    舊版翻譯失敗時會靜默回填原文並照樣寫入結果與 fingerprint，無法從檔案
+    判斷品質好壞。這類結果不再當成完整快取命中，讓下一次請求重跑翻譯。
+    """
+    if not isinstance(result, dict) or "translation" in result:
+        return False
+    if result.get("translated_subtitle"):
+        return True
+    return any(
+        frame.get("subtitle_translated") for frame in (result.get("frames") or [])
+    )
+
+
+def should_serve_full_cache(cached, request: ProcessVideoRequest, signature: dict) -> bool:
+    """完整快取命中的唯一判斷點（簽名、partial、舊結果、強制重翻）。"""
+    if not cached or request.force_retranslate:
+        return False
+    if not full_signature_matches(cached.get("signature") or {}, signature):
+        return False
+    result = cached.get("result") or {}
+    if is_partial_translation(result):
+        return False
+    if is_legacy_translation_result(result):
+        return False
+    return True
 
 
 def translation_info_from_outcome(outcome, provider: str) -> dict:
@@ -725,11 +756,12 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
                     f"[Cache] Previous result for {video_id} has untranslated segments; "
                     "skipping full cache hit so translation can be retried"
                 )
-            if (
-                not request.force_retranslate
-                and full_signature_matches(cached_sig, signature)
-                and not is_partial_translation(cached_result_for_check)
-            ):
+            elif is_legacy_translation_result(cached_result_for_check):
+                print(
+                    f"[Cache] Previous result for {video_id} predates translation status "
+                    "tracking; skipping full cache hit so translation can be verified"
+                )
+            if should_serve_full_cache(cached, request, signature):
                 cached_result = cached.get("result") or {}
                 cached_result["cache"] = {
                     "mode": "cache",
