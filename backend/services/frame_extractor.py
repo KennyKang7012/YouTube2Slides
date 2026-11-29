@@ -69,7 +69,7 @@ class FrameExtractor:
             timestamps: List of timestamps in seconds
             video_id: Video identifier for naming
             quality: JPEG quality (1-31)
-            resolution: Target resolution (360, 480, 720)
+            resolution: Target resolution (360, 480, 720, 1080)
             progress_callback: Callback function(percent) for extraction progress
         Returns:
             List of dicts with frame info
@@ -78,7 +78,8 @@ class FrameExtractor:
         resolution_map = {
             "360": 360,
             "480": 480,
-            "720": 720
+            "720": 720,
+            "1080": 1080
         }
         height = resolution_map.get(resolution, 720)
         total_frames = len(timestamps)

@@ -24,7 +24,7 @@
 ```text
 fastapi>=0.104.1
 uvicorn[standard]>=0.24.0
-yt-dlp==2025.10.14
+yt-dlp==2026.11.23
 ffmpeg-python>=0.2.0
 pillow>=10.1.0
 deep-translator>=1.11.4
@@ -35,11 +35,13 @@ python-dotenv>=1.0.0
 celery>=5.3.4
 redis>=5.0.1
 sqlalchemy>=2.0.23
-openai>=1.12.0
+openai>=2.37.0
 anthropic>=0.18.0
 google-generativeai>=0.3.0
 groq>=0.8.0
 ```
+
+> OpenAI Responses API 與 `gpt-6-sol` 需要 `openai>=2.37.0`；舊版 SDK 沒有 `client.responses.create()`。
 
 把上面的文字存到 **`backend/requirements.txt`**（或專案根目錄），之後在升級後的環境執行：
 

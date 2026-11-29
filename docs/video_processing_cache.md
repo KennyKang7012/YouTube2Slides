@@ -4,7 +4,7 @@
 
 ## 背景
 
-AI 翻譯（OpenAI / Claude / Gemini）依照字幕數量計費。若使用者因 server 重啟、前端錯誤或誤操作而重複送出相同影片，會重複扣費。
+AI 翻譯（OpenAI / Claude / Gemini / Ollama）依照字幕數量或 API 用量計費。若使用者因 server 重啟、前端錯誤或誤操作而重複送出相同影片，會重複扣費。
 
 實際案例：一支 427 段字幕的影片，每次翻譯耗費一筆 API 費用。Server 因 Ctrl+C 中斷後，若無快取機制，重跑會再扣一次。
 
@@ -103,6 +103,29 @@ if Path(translated_subtitle_path).exists():
 | 同影片 + 同畫質再提交 | ✅ 全部跳過 | （不會到達翻譯步驟） |
 | 同影片 + 不同畫質 | ❌ 重新截圖 | ✅ 翻譯直接跳過 |
 | 不同影片 | ❌ 完整流程 | ❌ 完整翻譯 |
+
+---
+
+## 已知限制：結果快取不區分翻譯與模型參數（2026-11-29）
+
+結果快取的 key 只有 `video_id + quality`，**沒有**包含：
+
+- `translate_to`
+- `ai_provider`
+- `ai_model`
+- `reasoning_effort`
+- `generate_outline`
+
+實測：同一影片、同畫質已快取 `zh-TW` 結果後，再送出 `translate_to="ja"`，仍直接回傳 `zh-TW` 的結果，且不會產生 `ja` 的翻譯檔。
+
+目前可行的替代方式：
+
+1. 每個語言使用不同 `quality`（例如 OpenAI 用 1080、Gemini 用 720）。
+2. 先在歷史記錄刪除該影片；這會刪除所有畫質的結果、影片、字幕，重新跑完整流程。
+
+翻譯快取本身有分語言（`{video_id}.{lang}.translated.srt`），但結果快取會先命中，翻譯步驟根本不會執行。**修正方向是把 `translate_to`（以及需要的模型參數）納入結果快取 key，或增加「只重跑翻譯」的流程。**
+
+另外，翻譯快取只比對段數，不比對模型、提示詞版本或 reasoning effort；更換模型不會自動重翻。
 
 ---
 

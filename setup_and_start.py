@@ -209,7 +209,9 @@ def check_and_install_dependencies():
 
     # 檢查 Python (應該已經有，因為正在運行這個腳本)
     if check_command('python') or check_command('python3'):
-        print("✓ Python 已安裝")
+        print(f"✓ Python 已安裝（{platform.python_version()}）")
+        print("[建議] 使用 Python 3.11.x；後端會由 uv 依 backend/.python-version 建立 3.11 環境")
+        print("       實測版本為 3.11.12；3.12+ 尚未驗證")
     else:
         print("✗ 找不到 Python")
         missing_required.append('Python')
@@ -240,8 +242,20 @@ def check_and_install_dependencies():
                     ffmpeg_found = True
 
     if ffmpeg_found:
-        if not ffmpeg_path:
+        try:
+            ffmpeg_line = subprocess.run(
+                ['ffmpeg', '-version'],
+                capture_output=True,
+                text=True,
+                check=False
+            ).stdout.splitlines()[0]
+        except Exception:
+            ffmpeg_line = ''
+        if ffmpeg_line:
+            print(f"✓ ffmpeg 已安裝：{ffmpeg_line}")
+        else:
             print("✓ ffmpeg 已安裝")
+        print("[建議] 使用近期 full build（實測 8.1.1-full_build；需含 libmp3lame）")
     else:
         print("✗ 找不到 ffmpeg")
         missing_required.append('ffmpeg')
@@ -261,7 +275,7 @@ def check_and_install_dependencies():
         print("請先安裝以下工具：\n")
 
         if 'Python' in missing_required:
-            print("  Python 3.9+")
+            print("  Python 3.11+")
             print("  下載: https://www.python.org/downloads/")
             print()
 
@@ -430,7 +444,14 @@ def start_services(ffmpeg_path=None):
 
 def main():
     """主函數"""
+    os.chdir(Path(__file__).resolve().parent)
     print_header()
+
+    if sys.version_info < (3, 11):
+        print(
+            f"[提示] 目前腳本使用 Python {sys.version_info.major}.{sys.version_info.minor}；"
+            "後端會由 uv 依 backend/.python-version 使用 Python 3.11。\n"
+        )
 
     try:
         # 檢查並安裝依賴

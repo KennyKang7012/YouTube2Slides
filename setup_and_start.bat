@@ -18,7 +18,7 @@ where python >nul 2>&1
 if %errorlevel% neq 0 (
     echo [ERROR] Python not found in PATH
     echo.
-    echo Please install Python 3.9+ from: https://www.python.org
+    echo Please install Python 3.11+ from: https://www.python.org
     echo Or run this script as Administrator for automatic installation
     echo.
     pause
@@ -26,6 +26,7 @@ if %errorlevel% neq 0 (
 ) else (
     for /f "tokens=*" %%i in ('where python') do echo [OK] Python found: %%i
     for /f "tokens=*" %%i in ('python --version') do echo [OK] Version: %%i
+    echo [INFO] Recommended Python: 3.11.x - backend/.python-version - tested 3.11.12
 )
 echo.
 
@@ -50,10 +51,18 @@ echo.
 echo [CHECK] Checking ffmpeg...
 where ffmpeg >nul 2>&1
 if %errorlevel% neq 0 (
-    echo [WARNING] ffmpeg not found - optional for video processing
-    echo [INFO] You can install it from: https://ffmpeg.org
+    echo [ERROR] ffmpeg not found in PATH
+    echo.
+    echo ffmpeg is required for video processing.
+    echo Install with: choco install ffmpeg
+    echo Or download from: https://www.gyan.dev/ffmpeg/builds/
+    echo.
+    pause
+    exit /b 1
 ) else (
     for /f "tokens=*" %%i in ('where ffmpeg') do echo [OK] ffmpeg found: %%i
+    echo [INFO] Recommended ffmpeg: recent full build - tested 8.1.1-full_build - needs libmp3lame
+    echo [INFO] Verify with: ffmpeg -version
 )
 echo.
 
@@ -78,9 +87,9 @@ echo.
 
 :: Check backend environment
 echo [SETUP] Setting up backend...
-if not exist "backend\.venv" (
+pushd backend
+if not exist ".venv" (
     echo [INFO] Creating backend virtual environment...
-    pushd backend
     uv venv
     if !errorlevel! neq 0 (
         echo [ERROR] Failed to create venv
@@ -89,20 +98,18 @@ if not exist "backend\.venv" (
         exit /b 1
     )
     echo [OK] Virtual environment created
-
-    echo [INFO] Installing dependencies...
-    uv sync
-    if !errorlevel! neq 0 (
-        echo [ERROR] Failed to install dependencies
-        popd
-        pause
-        exit /b 1
-    )
-    popd
-    echo [OK] Backend dependencies installed
-) else (
-    echo [OK] Backend environment exists
 )
+
+echo [INFO] Syncing backend dependencies...
+uv sync
+if !errorlevel! neq 0 (
+    echo [ERROR] Failed to install dependencies
+    popd
+    pause
+    exit /b 1
+)
+popd
+echo [OK] Backend dependencies ready
 echo.
 
 :: Check frontend dependencies

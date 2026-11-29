@@ -65,7 +65,7 @@ else:  # openai
 | 欄位 | 類型 | 預設值 | 說明 |
 |------|------|--------|------|
 | `use_ai_transcription` | `bool` | `false` | 是否啟用 Whisper |
-| `whisper_provider` | `WhisperProvider` | `"openai"` | 提供商（`openai` / `groq`） |
+| `whisper_provider` | `WhisperProvider \| null` | `"openai"` | 提供商（`openai` / `groq`）；`null` 會被視為 `openai` |
 | `whisper_api_key` | `str \| null` | `null` | API Key（留空則讀 .env） |
 
 ### Key 解析優先順序
@@ -84,6 +84,26 @@ used_api_key = api_key or self.groq_api_key    # Groq
 - 音訊暫存於 `storage/audio/{video_id}.mp3`，轉錄完成後自動刪除
 - 語言自動偵測（`language=None`），也可透過前端字幕語言設定指定
 - Groq 免費方案有每分鐘請求數限制，長影片建議使用 OpenAI 或付費方案
+- **目前不做音訊切片**：64kbps/16kHz mono 約 0.48MB/分鐘，25MB API 上限推測約 50 分鐘。超過會失敗並回退 YouTube 字幕；若原片無字幕則 job 失敗。
+
+## 已知問題（2026-11-29）
+
+### Whisper 語言名稱造成繁體轉換不完全
+
+Groq/OpenAI 回傳的 `language` 可能是語言名稱（例如 `Chinese`），目前直接存成 `storage/subtitles/{video_id}.Chinese.srt`，並作為 AI 翻譯的 `source_lang`。
+
+實測差異：
+
+- Ollama `deepseek-v4.1-flash:cloud`：527 段中前 6 段與原文完全相同，另有部分簡體殘留。
+- OpenAI `gpt-6-sol`：503 段測試為 0 個「只屬於簡體」的字元殘留。
+
+這是模型行為，不是保證。建議修法：
+
+1. 把 Whisper 語言名稱正規化為 `zh-CN` / `zh-TW` 等代碼。
+2. 中文→繁體時使用 OpenCC 做確定性轉換，不依賴 LLM。
+3. 翻譯後檢查簡體字並重翻或標記失敗。
+
+目前尚未實作。
 
 ---
 

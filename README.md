@@ -32,16 +32,23 @@
 
 ## API Key 設定
 
-AI 功能需要在 `backend/.env` 設定對應的 API Key（參考 `backend/.env.example`）：
+AI 功能需要在 `backend/.env` 設定對應的 API Key（Ollama 除外，模型走本機 daemon；參考 `backend/.env.example`）：
 
 | 環境變數 | 用途 |
 |---------|------|
-| `OPENAI_API_KEY` | AI 翻譯/大綱（OpenAI）、Whisper 語音辨識 |
+| `OPENAI_API_KEY` | AI 翻譯/大綱（OpenAI Responses API，`gpt-6-sol`）、Whisper 語音辨識 |
 | `ANTHROPIC_API_KEY` | AI 翻譯/大綱（Claude） |
 | `GEMINI_API_KEY` | AI 翻譯/大綱（Gemini） |
 | `GROQ_API_KEY` | Whisper 語音辨識（Groq，速度更快） |
+| `OLLAMA_BASE_URL` | Ollama daemon 位址（`:cloud` 模型也經由本機 daemon，預設 `http://localhost:11434`） |
+| `OLLAMA_CLOUD_ONLY` | 設為 `true` 時只列出/允許雲端模型（tag 含 `cloud`，如 `:cloud`、`:31b-cloud`）；embedding 模型一律排除 |
+| `OLLAMA_DEFAULT_MODEL` | API 未指定 `ai_model` 時的預設模型，例如 `deepseek-v4.1-flash:cloud` |
 
 > API Key 也可以在 UI 上直接輸入，優先於環境變數。若伺服器已設定環境變數，UI 欄位可留空。
+> OpenAI 翻譯/大綱使用 **Responses API** 與 `gpt-6-sol`；思考強度可在 UI 選擇 `none / low / medium / high / xhigh / max`（預設 `medium`）。`gpt-4o` 等舊模型保留為 Legacy 選項，不會送出思考強度參數。
+> 預設值可用 `OPENAI_DEFAULT_MODEL`、`OPENAI_REASONING_EFFORT` 設定；UI 模型欄位可自由輸入，留空或無效值會回退到這兩個預設。
+> Ollama 模型由 UI 或 API 的 `ai_model` 決定，`OLLAMA_DEFAULT_MODEL` 只作為未指定時的後備。
+> Ollama Cloud 模型需先在該機器完成 `ollama signin`，且模型需存在於 `ollama list`；UI 只會列出符合 `OLLAMA_CLOUD_ONLY` 的模型。
 
 ## 🚀 快速啟動說明
 
@@ -53,6 +60,7 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（參考 `backend/.env
 1. **安裝 Python 3.11+**
    - [下載連結](https://www.python.org/downloads/)
    - 安裝時請勾選 **「Add Python to PATH」**
+   - **建議使用 Python 3.11.x**（本專案以 `backend/.python-version` 指定 3.11；實測 3.11.12；3.12+ 尚未驗證）
 
 
 2. **安裝 Node.js 16+**
@@ -90,6 +98,7 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（參考 `backend/.env
    - 解壓縮到任意位置(例:`C:\ffmpeg`)
    - 將 `bin` 路徑加入 **系統環境變數 PATH**
    - 重新開啟命令提示字元並輸入 `ffmpeg -version` 驗證
+   - **本專案實測 `ffmpeg 8.1.1-full_build`；建議使用近期 full build，並確認包含 `libmp3lame`（Whisper 抽音訊需要）**
    - ⚠️ 請重新開機
 
 
@@ -107,8 +116,8 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（參考 `backend/.env
 
 
 此腳本會自動完成:
-- ✅ 檢查 Python / Node.js / ffmpeg / uv
-- ✅ 建立 Python 虛擬環境 & 安裝所需依賴
+- ✅ 檢查 Python / Node.js / ffmpeg / uv（Python 建議 3.11.x）
+- ✅ 建立 Python 虛擬環境，**每次啟動都執行 `uv sync`** 更新依賴
 - ✅ 啟動前後端服務器(port 8000;port 3000)
 - ✅ 自動開啟瀏覽器
 
@@ -125,6 +134,8 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（參考 `backend/.env
 1. **安裝 Python 3.11+、Node.js 16+、ffmpeg**
    - macOS: `brew install python node ffmpeg`
    - Ubuntu/Debian: `sudo apt install python3 nodejs npm ffmpeg`
+   - **建議使用 Python 3.11.x**；本專案以 `backend/.python-version` 指定 3.11，uv 會建立 3.11 環境（必要時 `uv python install 3.11`），3.12+ 尚未驗證
+   - **ffmpeg 實測 `8.1.1-full_build`**；建議近期 full build，需含 `libmp3lame`。用 `ffmpeg -version` 確認
 
 2. **安裝 uv**
    ```bash
@@ -132,10 +143,68 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（參考 `backend/.env
    ```
 
 #### ▶️ 啟動步驟
-進入專案根目錄後執行:
+進入專案根目錄後執行任一：
 ```bash
+./start.sh
+# 或
 python3 setup_and_start.py
 ```
+
+兩者都會檢查 ffmpeg、執行 `uv sync`，再啟動前後端。
+
+---
+
+## 🧰 手動啟動（uv，開發者）
+
+後端使用 **uv** 管理 Python 3.11 環境；`backend/.python-version` 指定 Python 版本（建議 3.11.x，實測 3.11.12），`backend/pyproject.toml` 與 `backend/uv.lock` 鎖定依賴。
+
+### 一鍵腳本
+
+| 平台 | 指令 |
+|---|---|
+| Windows | 雙擊 `setup_and_start.bat` |
+| macOS / Linux | `./start.sh` 或 `python3 setup_and_start.py` |
+
+| 腳本 | 實際行為 |
+|---|---|
+| `setup_and_start.bat` | 檢查 Python / Node / ffmpeg / uv（Python 建議 3.11.x）；**每次啟動執行 `uv sync`**；在兩個新視窗啟動前後端 |
+| `start.sh` | 切到專案根目錄；檢查 uv / Node / ffmpeg；**每次執行 `uv sync`**；缺少 `node_modules` 時 `npm install`；日誌寫入 `backend.log` / `frontend.log` |
+| `setup_and_start.py` | 跨平台；自動切到專案根目錄、檢查/安裝依賴、`uv venv` / `uv sync`、啟動前後端 |
+
+- **ffmpeg 是必要項目**，缺少時腳本會停止並提示安裝方式；建議近期 full build，需含 `libmp3lame`。本專案實測 `8.1.1-full_build`。
+- 後端由 uv 依 `backend/.python-version` 使用 Python 3.11；**建議 3.11.x**（實測 3.11.12，3.12+ 未驗證）；依賴由 `backend/uv.lock` 鎖定。
+- Windows 可直接雙擊 `.bat`；macOS/Linux 建議 `chmod +x start.sh` 後執行 `./start.sh`。
+
+### 後端
+
+```bash
+cd backend
+uv sync                    # 建立/更新 .venv 與依賴
+uv run python app.py       # FastAPI，http://localhost:8000
+# 或：uv run uvicorn app:app --reload --host 0.0.0.0 --port 8000
+```
+
+- 必須在 `backend/` 目錄執行，程式使用 `../storage` 相對路徑。
+- API 文件：http://localhost:8000/docs
+- 新增套件使用 `uv add <package>`；同步依賴使用 `uv sync`。
+
+### 前端
+
+```bash
+cd frontend
+npm install                # 首次執行
+npm start                  # http://localhost:3000
+```
+
+### 驗證
+
+```bash
+cd backend
+uv --version
+uv run python -c "import fastapi, yt_dlp; print('deps ok')"
+```
+
+`setup_and_start.bat` / `setup_and_start.py` 會自動執行 `uv venv`、`uv sync`、`uv run uvicorn`；上面的手動流程適合開發與除錯。
 
 ## API 端點
 
@@ -192,6 +261,8 @@ YouTube2Slides/
 ├── backend/
 │   ├── app.py                      # FastAPI 主應用
 │   ├── pyproject.toml              # uv 專案設定檔
+│   ├── uv.lock                     # uv 依賴鎖定
+│   ├── .python-version             # Python 3.11
 │   ├── services/
 │   │   ├── youtube.py              # YouTube 影片下載 (yt-dlp)
 │   │   ├── subtitle.py             # 字幕解析、合併、時間軸處理
@@ -200,10 +271,11 @@ YouTube2Slides/
 │   │   ├── translator.py           # Google 翻譯服務
 │   │   ├── ai_translator.py        # AI 翻譯 (OpenAI/Claude/Gemini/Ollama)
 │   │   ├── ai_outline.py           # AI 大綱生成服務
-│   │   └── audio_transcription.py  # Whisper 音訊轉字幕
-│   ├── models/
-│   │   └── schemas.py              # Pydantic 資料模型
-│   └── utils/                      # 工具函數
+│   │   ├── audio_transcription.py  # Whisper 音訊轉字幕
+│   │   ├── openai_config.py        # OpenAI Responses API 預設模型/思考強度
+│   │   └── ollama_config.py        # Ollama 雲端模型過濾與解析
+│   └── models/
+│       └── schemas.py              # Pydantic 資料模型
 ├── frontend/
 │   ├── public/
 │   │   └── index.html
@@ -221,18 +293,19 @@ YouTube2Slides/
 │   │       ├── historyManager.js   # localStorage 歷史記錄管理
 │   │       └── settingsManager.js  # 使用者設定管理
 │   └── package.json
-├── storage/                        # 後端儲存目錄
-│   └── {job_id}/
-│       ├── video.mp4               # 下載的影片
-│       ├── original_subtitle.srt   # 原始字幕
-│       ├── translated_subtitle.srt # 翻譯後字幕
-│       ├── ai_outline.txt          # AI 生成的大綱
-│       └── frames/                 # 截取的影格
-│           ├── frame_0001.jpg
-│           ├── frame_0002.jpg
-│           └── ...
+├── storage/                        # 後端儲存目錄（gitignored）
+│   ├── videos/
+│   │   └── {video_id}.{mp4|webm|mkv}   # 下載的影片，容器由 yt-dlp 決定
+│   ├── subtitles/
+│   │   ├── {video_id}.{lang}.srt
+│   │   └── {video_id}.{lang}.translated.srt
+│   ├── frames/
+│   │   └── {video_id}_frame_0001_{timestamp}s.jpg
+│   └── results/
+│       └── {video_id}_{quality}.json   # 歷史記錄來源
 ├── setup_and_start.bat             # Windows 自動啟動腳本
-├── setup_and_start.py              # macOS/Linux 自動啟動腳本
+├── setup_and_start.py              # 跨平台自動啟動腳本（Windows/macOS/Linux）
+├── start.sh                        # macOS/Linux 啟動腳本
 ├── CLAUDE.md                       # Claude Code 專案說明
 └── README.md
 ```
@@ -263,6 +336,22 @@ Error: No subtitles available
 Access to fetch has been blocked by CORS policy
 ```
 **解決方案**: 確認後端 CORS 設定正確,或在生產環境中設定具體的 origin
+
+## 文件
+
+- [CHANGELOG.md](CHANGELOG.md)：版本與 commit 變更紀錄
+- [docs/2026-11-29-change-record.md](docs/2026-11-29-change-record.md)：本次完整開發、驗收與已知問題紀錄
+- [docs/video_processing_cache.md](docs/video_processing_cache.md)
+- [docs/whisper_transcription.md](docs/whisper_transcription.md)
+- [docs/yt_dlp_download_error_analysis.md](docs/yt_dlp_download_error_analysis.md)
+- [docs/upgrade_python_and_requirements.md](docs/upgrade_python_and_requirements.md)
+
+## 已知限制
+
+- 結果快取只認 `video_id + quality`；切換翻譯語言、AI 提供商、模型或思考強度仍會回舊結果。
+- Google Translate 429 時會靜默回原文；AI 翻譯批次錯誤也會回填原文。
+- 截圖受 `compress_frame(max_width=1280)` 限制，1080p 來源實際畫面仍可能是 1280 寬。
+- Whisper 回傳語言名稱（如 `Chinese`）直接作為翻譯來源，部分模型可能只轉部分繁體。
 
 ## 未來改進
 

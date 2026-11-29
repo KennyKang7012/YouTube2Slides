@@ -515,7 +515,8 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
                             target_lang=request.translate_to,
                             provider=request.ai_provider,
                             model=request.ai_model,
-                            api_key=request.api_key
+                            api_key=request.api_key,
+                            reasoning_effort=request.reasoning_effort.value if request.reasoning_effort else None
                         )
                     except Exception as e:
                         print(f"AI translation failed, falling back to Google Translate: {str(e)}")
@@ -631,7 +632,8 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
                     subtitles=subtitle_texts,
                     provider=request.ai_provider.value,
                     model=request.ai_model,
-                    api_key=request.api_key
+                    api_key=request.api_key,
+                    reasoning_effort=request.reasoning_effort.value if request.reasoning_effort else None
                 )
                 ai_outline = outline_result.get('outline')
                 ai_provider_used = outline_result.get('provider')
@@ -857,11 +859,11 @@ async def delete_video(video_id: str):
         # Delete frames
         deleted_items["frames"] = frame_extractor.cleanup_frames(video_id)
 
-        # Delete video file
-        video_path = Path(f"../storage/videos/{video_id}.mp4")
-        if video_path.exists():
-            video_path.unlink()
-            deleted_items["video"] = True
+        # Delete video file(s) — yt-dlp may produce .mp4, .webm or .mkv
+        for video_file in Path("../storage/videos").glob(f"{video_id}.*"):
+            if video_file.suffix.lower() in ('.mp4', '.webm', '.mkv'):
+                video_file.unlink()
+                deleted_items["video"] = True
 
         # Delete subtitle files
         subtitles_dir = Path(f"../storage/subtitles")

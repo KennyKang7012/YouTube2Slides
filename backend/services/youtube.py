@@ -54,7 +54,7 @@ class YouTubeService:
             Dict with video_path and video_id
         """
         video_id = self._extract_video_id(url)
-        output_path = self.download_path / f"{video_id}.mp4"
+        output_template = self.download_path / f"{video_id}.%(ext)s"
 
         # Quality format mapping (bestvideo+bestaudio supports 1080p DASH streams)
         format_map = {
@@ -76,9 +76,10 @@ class YouTubeService:
                     percent = 0
                 progress_callback(percent)
 
-        # 不同客戶端配置，用於處理 SABR 串流問題
+        # 依序嘗試不同客戶端。預設 client 的格式最完整，優先使用以保留高畫質；
+        # Android 客戶端雖然穩定，但常只提供 360p，僅作為失敗時的備援。
         client_configs = [
-            # 嘗試 Android 客戶端（通常最穩定）
+            {},
             {
                 'extractor_args': {
                     'youtube': {
@@ -86,7 +87,6 @@ class YouTubeService:
                     }
                 }
             },
-            # 嘗試 TV 客戶端
             {
                 'extractor_args': {
                     'youtube': {
@@ -94,7 +94,6 @@ class YouTubeService:
                     }
                 }
             },
-            # 最後嘗試 web 客戶端（最通用但可能被阻擋）
             {
                 'extractor_args': {
                     'youtube': {
@@ -109,7 +108,7 @@ class YouTubeService:
         for i, client_config in enumerate(client_configs):
             ydl_opts = {
                 'format': selected_format,
-                'outtmpl': str(output_path),
+                'outtmpl': str(output_template),
                 'quiet': False,
                 'no_warnings': True,
                 'progress_hooks': [progress_hook],
@@ -123,18 +122,32 @@ class YouTubeService:
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                     ydl.download([url])
 
+                # 合併後的容器可能是 .mp4、.webm 或 .mkv，取實際產生的檔案
+                video_files = [
+                    p for p in self.download_path.glob(f"{video_id}.*")
+                    if p.suffix.lower() in ('.mp4', '.webm', '.mkv')
+                ]
+                if not video_files:
+                    raise Exception("Download finished but no video file was produced")
+                video_path = max(video_files, key=lambda p: p.stat().st_mtime)
+
                 return {
                     'video_id': video_id,
-                    'video_path': str(output_path),
+                    'video_path': str(video_path),
                     'quality': quality
                 }
             except Exception as e:
                 error_str = str(e)
                 last_error = e
 
-                # 如果是 403 錯誤，嘗試下一個客戶端
-                if 'HTTP Error 403' in error_str or '403' in error_str:
-                    print(f"Client {i+1} failed with 403, trying next client...")
+                # 換下一個客戶端：403、格式不可用、client 失效都值得重試
+                retryable = (
+                    '403' in error_str
+                    or 'Requested format is not available' in error_str
+                    or 'page needs to be reloaded' in error_str.lower()
+                )
+                if retryable:
+                    print(f"Client {i+1} failed ({error_str}), trying next client...")
                     continue
                 # 其他錯誤直接拋出
                 else:

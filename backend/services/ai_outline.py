@@ -7,6 +7,9 @@ import requests
 from typing import List, Dict, Optional
 from enum import Enum
 
+from services.ollama_config import filter_models, resolve_model
+from services.openai_config import default_openai_model, normalize_reasoning_effort
+
 
 class AIProvider(str, Enum):
     """Supported AI providers"""
@@ -32,7 +35,8 @@ class AIOutlineService:
         subtitles: List[str],
         provider: AIProvider = AIProvider.OPENAI,
         model: Optional[str] = None,
-        api_key: Optional[str] = None
+        api_key: Optional[str] = None,
+        reasoning_effort: Optional[str] = None
     ) -> Dict[str, any]:
         """
         Generate video outline using AI
@@ -48,7 +52,9 @@ class AIOutlineService:
             Dict with outline, summary, and key points
         """
         if provider == AIProvider.OPENAI:
-            return self._generate_with_openai(video_title, video_description, subtitles, model, api_key)
+            return self._generate_with_openai(
+                video_title, video_description, subtitles, model, api_key, reasoning_effort
+            )
         elif provider == AIProvider.CLAUDE:
             return self._generate_with_claude(video_title, video_description, subtitles, model, api_key)
         elif provider == AIProvider.GEMINI:
@@ -106,9 +112,10 @@ class AIOutlineService:
         video_description: str,
         subtitles: List[str],
         model: Optional[str] = None,
-        api_key: Optional[str] = None
+        api_key: Optional[str] = None,
+        reasoning_effort: Optional[str] = None
     ) -> Dict:
-        """Generate outline using OpenAI API"""
+        """Generate outline using the OpenAI Responses API (gpt-6-sol)."""
         # Use provided API key or fallback to environment variable
         used_api_key = api_key or self.openai_api_key
         if not used_api_key:
@@ -118,27 +125,31 @@ class AIOutlineService:
             from openai import OpenAI
 
             client = OpenAI(api_key=used_api_key)
-            model_name = model or "gpt-4o-mini"
+            model_name = model or default_openai_model()
 
             prompt = self._prepare_prompt(video_title, video_description, subtitles)
 
-            response = client.chat.completions.create(
-                model=model_name,
-                messages=[
-                    {"role": "system", "content": "你是一個專業的影片內容分析助手，擅長從字幕和描述中提取關鍵資訊並生成結構化大綱。"},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=0.7,
-                max_tokens=2000
-            )
+            kwargs = {
+                "model": model_name,
+                "instructions": "你是一個專業的影片內容分析助手，擅長從字幕和描述中提取關鍵資訊並生成結構化大綱。",
+                "input": prompt,
+                "max_output_tokens": 8000,
+            }
+            if model_name.lower().startswith("gpt-6"):
+                kwargs["reasoning"] = {"effort": normalize_reasoning_effort(reasoning_effort)}
 
-            outline_text = response.choices[0].message.content
+            response = client.responses.create(**kwargs)
 
+            outline_text = response.output_text
+            if not outline_text:
+                raise ValueError("OpenAI returned an empty outline")
+
+            usage = getattr(response, "usage", None)
             return {
                 "provider": "openai",
                 "model": model_name,
                 "outline": outline_text,
-                "tokens_used": response.usage.total_tokens
+                "tokens_used": getattr(usage, "total_tokens", 0) if usage else 0,
             }
 
         except Exception as e:
@@ -239,10 +250,9 @@ class AIOutlineService:
         model: Optional[str] = None,
         api_key: Optional[str] = None
     ) -> Dict:
-        """Generate outline using Ollama (local LLM)"""
+        """Generate outline using Ollama (local daemon, optionally :cloud models)"""
+        model_name = resolve_model(model)
         try:
-            model_name = model or "llama3.2"
-
             prompt = self._prepare_prompt(video_title, video_description, subtitles)
 
             # Ollama API endpoint
@@ -279,7 +289,7 @@ class AIOutlineService:
             raise Exception(f"Ollama API error: {str(e)}")
 
     def get_ollama_models(self) -> List[Dict[str, str]]:
-        """Get list of available Ollama models"""
+        """Get generation-capable Ollama models allowed by the current policy."""
         try:
             url = f"{self.ollama_base_url}/api/tags"
             response = requests.get(url, timeout=5)
@@ -296,7 +306,7 @@ class AIOutlineService:
                         "modified_at": model_info.get("modified_at", "")
                     })
 
-            return models
+            return filter_models(models)
 
         except requests.exceptions.ConnectionError:
             return []
@@ -314,12 +324,8 @@ class AIOutlineService:
         if self.gemini_api_key:
             providers.append("gemini")
 
-        # Check if Ollama is available
-        try:
-            response = requests.get(f"{self.ollama_base_url}/api/tags", timeout=2)
-            if response.status_code == 200:
-                providers.append("ollama")
-        except:
-            pass
+        # Ollama is available only when at least one allowed model exists
+        if self.get_ollama_models():
+            providers.append("ollama")
 
         return providers

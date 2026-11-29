@@ -1,0 +1,65 @@
+# Changelog
+
+本專案採用 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/) 的精神，日期格式為 `YYYY-MM-DD`。  
+完整驗收與重現紀錄見 [docs/2026-11-29-change-record.md](docs/2026-11-29-change-record.md)。
+
+## [2026-11-29]
+
+### Added
+
+- OpenAI **Responses API** 支援：`client.responses.create()`、`response.output_text`。
+- OpenAI 預設模型 `gpt-6-sol` 與 `reasoning_effort`：`none / low / medium / high / xhigh / max`（預設 `medium`）。
+- OpenAI 模型可在 UI 自由輸入；留空時使用 `OPENAI_DEFAULT_MODEL`。
+- `OPENAI_DEFAULT_MODEL`、`OPENAI_REASONING_EFFORT` 環境設定，以及 `.env.example` 範例。
+- Ollama 雲端模型政策：`OLLAMA_CLOUD_ONLY`、`OLLAMA_DEFAULT_MODEL`、`OLLAMA_BASE_URL`。
+- `backend/services/openai_config.py`、`backend/services/ollama_config.py`。
+- `CHANGELOG.md`、`docs/2026-11-29-change-record.md`。
+- README 補上 uv 手動啟動、驗證與 `.python-version` / `uv.lock` 說明。
+- `.gitignore` 忽略 `.playwright-cli/`、`playwright-report/`、`test-results/`。
+
+### Changed
+
+- `yt-dlp` 由 `2025.10.14` 升級到 `2026.11.23`。
+- YouTube 下載 client 改為**預設 client 優先**；Android / TV / Web 只在失敗時 fallback，避免 Android 只回 360p。
+- 下載容器不再假設 `.mp4`；支援 `.mp4 / .webm / .mkv`，刪除流程同步支援。
+- 1080p 截圖解析度 map 補上 `1080`；但最終仍受 `compress_frame(max_width=1280)` 限制。
+- 投影片導覽按鈕改為綁定圖片中心，不再隨字幕高度跳動。
+- Ollama 模型清單會排除 embedding 模型；`gemma4:31b-cloud` 等 tag 含 `cloud` 的模型視為雲端模型。
+- 啟動腳本統一每次執行 `uv sync`：`setup_and_start.bat`、`start.sh`、`setup_and_start.py`。
+- `start.sh` 補上 ffmpeg 檢查、uv 官方安裝指令、`npm install` 失敗處理；Windows `.bat` 將 ffmpeg 列為必要。
+- 文件與啟動腳本明確標示**建議 Python 3.11.x**（`backend/.python-version` 為 3.11；實測 3.11.12；3.12+ 未驗證）。
+- 文件與啟動腳本標示 **ffmpeg 實測 8.1.1-full_build**，建議近期 full build 且需含 `libmp3lame`。
+- 文件同步：storage 結構、yt-dlp client 順序、OpenAI Responses API、Ollama 設定、啟動腳本、已知限制。
+
+### Fixed
+
+- `whisper_provider: null` 造成 Web UI 預設送出時回 **422 Unprocessable Entity**。
+- 選擇 1080p 卻被 Android client 下載成 640×360。
+- `resolution_map` 缺少 `1080`，導致 1080p 截圖被降成 720 高。
+- 導覽按鈕在字幕長度變化時上下跳動（實測 y 461→447→419）。
+- Ollama 誤把 `gemma4:31b-cloud` 判為非雲端模型。
+- 移除 Ollama `llama3.2` 硬編碼；模型或思考強度留空時回退到 `.env` 預設，不再直接報錯。
+
+### Known Issues
+
+- 結果快取 key 只有 `video_id + quality`；切換 `translate_to`、`ai_provider`、`ai_model`、`reasoning_effort` 仍會回舊結果。多語流程需不同畫質或先刪除歷史。
+- Google Translate 429 時 `translator.py` 會靜默回原文。
+- `translate_batch()` 的單批錯誤會回填原文；只有例外穿出才觸發 `app.py` 的 Google 降級。
+- 截圖仍受 `compress_frame(max_width=1280)` 限制；1080p 來源實際 frame 仍可能是 1280 寬。
+- Whisper 回傳語言名稱（如 `Chinese`）直接作為 `source_lang`；部分模型可能只轉部分繁體（OpenAI `gpt-6-sol` 測試為 0 個簡體殘留，Ollama `deepseek` 有部分殘留）。
+- `/api/ai-providers` 會把 `.env` 的佔位字串視為已設定。
+- 「重置設定」未清 `useAiTranscription` / `whisperProvider` / `whisperApiKey`。
+- 切換歷史結果時 `SlideViewer` 的 `currentSlide` 不會重置。
+- `VideoInput.js` 取得 Ollama 模型清單仍硬寫 `http://localhost:8000`。
+- 同一影片不同畫質重跑時，frame 檔名只含 `video_id`，可能互相覆寫。
+- 本次 `npm run build` 曾超過 7 分鐘未完成（dev server 編譯與 UI 操作正常），尚未重跑乾淨 production build。
+
+### Commits
+
+| Commit | 分支 | 內容 |
+|---|---|---|
+| `d88f2b6` | `fix/youtube-quality-and-nav` | 1080p 下載降質、Whisper 422、導覽跳動、yt-dlp 升級、1080 截圖 map |
+| `729a925` | `fix/youtube-quality-and-nav` | Ollama 雲端模型設定與過濾、`.gitignore` |
+| `b38ee39` | `feat/openai-responses-gpt6` | OpenAI Responses API、`gpt-6-sol`、思考強度、UI 自由輸入與環境預設 |
+| `13c1b8d` | `feat/openai-responses-gpt6` | 提高 `openai` 最低版本至 2.37.0 |
+| `9534e0d` | `feat/openai-responses-gpt6` | 新增 CHANGELOG 與 2026-11-29 驗收紀錄 |

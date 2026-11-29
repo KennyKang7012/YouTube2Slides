@@ -53,6 +53,11 @@ frontend/build/
 coverage/
 .nyc_output
 
+# Playwright CLI / browser automation artifacts
+.playwright-cli/
+playwright-report/
+test-results/
+
 # Storage (generated files) - now in root storage folder
 storage/videos/**
 storage/frames/**
