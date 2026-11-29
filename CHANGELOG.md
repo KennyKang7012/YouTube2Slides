@@ -22,6 +22,7 @@
 ### Changed
 
 - Production build 已驗證：`npm run build` 20 秒、938 KB，產物可正常載入並呼叫 API（新 origin 下同步到 5 筆歷史）。
+- README 補上 `/api/translate` 的成功／錯誤行為（400 與 `detail`）、語言代碼規則與共用 Google 額度的說明。
 - 清除 `ProcessingStatus.js` 的 eslint 未使用變數（`useMemo`、`formatTimestamp`、`PROCESSING_STEPS`、`currentStepLabel`）；`CI=true npm run build` 現在可通過。新增 `ProcessingStatus.test.js` 3 項，前端測試 17 passed。
 
 ### Fixed

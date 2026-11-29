@@ -302,6 +302,11 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 - 新增 `ProcessingStatus.test.js` 3 項（完成、失敗、無 jobId）。
 - **驗證**：`CI=true npm run build` 成功（6 秒，警告視為錯誤的環境下可建置）；前端測試 17 passed；dev server 熱重載正常。
 
+### 4.21 `/api/translate` 錯誤行為文件化（`docs/translate-endpoint-errors`，2026-11-30）
+
+- README 補：成功回應範例、錯誤行為表（429 額度、語言不支援 → 400 且 `detail` 帶原始錯誤）、語言參數規則（`source_lang` 可填名稱，中文 `zh`→`zh-CN`；`target_lang` 需支援代碼）、此端點不經 AI provider／不重試／共用 Google 額度。
+- 實跑驗證：`en → zh-TW` 被 Google 限流 → 400；`en → xx-nope` → 400（`No support for the provided language`）；`source_lang: "Chinese"` 的錯誤為 429 而非語言錯誤，證明映射生效。成功案例因當下 IP 額度無法驗證，已在文件註明。
+
 ## 5. 驗收證據
 
 | 驗收項目 | 結果 |
@@ -381,6 +386,7 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 | `FRAME_JPEG_QUALITY=80` 實測 | 獨立 8002 實例：jNQ 1080p 平均 113.9 KB/張（q85 為 121.3 KB，−6%） |
 | CI build（警告視為錯誤） | `CI=true npm run build` 成功（6 秒，無警告） |
 | 前端測試 | 17 passed（新增 ProcessingStatus 3 項） |
+| `/api/translate` 錯誤行為 | 實跑 3 種輸入：429 → 400、語言不支援 → 400、`Chinese` 來源錯誤為 429（映射生效） |
 
 ## 6. 測試影片與結果
 

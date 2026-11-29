@@ -25,7 +25,7 @@
 | ⬜ | 9 | `/api/ai-providers` 把佔位字串視為已設定 | P3 |
 | ✅ | 10 | Production build 尚未乾淨重跑 | P3 |
 | ✅ | 18 | 清理 eslint 未使用變數，讓 `CI=true` build 也能通過 | P3 |
-| ⬜ | 11 | README 未記載 `/api/translate` 的 400 行為 | P3 |
+| ✅ | 11 | README 未記載 `/api/translate` 的 400 行為 | P3 |
 | ⬜ | 12 | 重試參數不可配置 | P3 |
 
 ---
@@ -155,11 +155,13 @@
 - **衍生待辦 #18**：`CI=true npm run build` 會把警告視為錯誤而失敗；要讓 CI 可用需先清掉這三個未使用變數。
 - **限制**：production build 的 API 位址在建置時烘進 bundle，換後端要重新 build（`REACT_APP_API_URL`）。
 
-### 11. README 未記載 `/api/translate` 的 400 行為 — ⬜
+### 11. README 未記載 `/api/translate` 的 400 行為 — ✅ 完成（`docs/translate-endpoint-errors`）
 
-- **位置**：`README.md:250`
-- **問題**：PR #7 之後 Google 失敗會回 400，不再回傳原文；API 使用者會誤解。
-- **做法**：補錯誤行為說明與回應範例。
+- **做法**：README 補成功回應範例、錯誤行為表（429 額度、語言不支援）、語言參數規則（`source_lang` 可填名稱，中文映射 `zh`→`zh-CN`；`target_lang` 必須是支援代碼），並註明此端點不經 AI provider、不做重試、與批次翻譯共用 Google 額度。
+- **驗證（實跑 `POST /api/translate`）**：
+  - `en → zh-TW`：目前 IP 被 Google 限流 → **400**，`detail` 為 429 訊息（成功案例因額度無法驗證，已註明）。
+  - `en → xx-nope`：**400**，`detail` 為 `No support for the provided language`。
+  - `source_lang: "Chinese"`：錯誤為 429 而非 `LanguageNotSupportedException` → 證明 `zh → zh-CN` 映射生效。
 
 ### 12. 重試參數不可配置 — ⬜
 
