@@ -87,6 +87,11 @@ class FrameExtractor:
         safe_video_id = self._safe_component(video_id, "video_id")
         safe_quality = self._safe_component(resolution, "quality")
         output_dir = self.output_dir / safe_video_id / safe_quality
+        if output_dir.exists():
+            # Full extraction replaces this quality's frames; remove stale files
+            # from a previous run with more subtitle segments.
+            for old_frame in list(output_dir.glob("*.jpg")) + list(output_dir.glob("*.png")):
+                old_frame.unlink()
         output_dir.mkdir(parents=True, exist_ok=True)
         total_frames = len(timestamps)
 

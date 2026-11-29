@@ -12,7 +12,7 @@
 | 翻譯 | `storage/subtitles/{video_id}.{lang}.translated.srt` + `.translated.meta.json` | 目標語言、AI provider/model、reasoning effort 相同 |
 | 結果 | `storage/results/{video_id}_{quality}.json` + `signature` | 全部請求參數相同 |
 
-截圖以 `{video_id}/{quality}` 分資料夾，不同影片、不同畫質不會互相覆寫。
+截圖以 `{video_id}/{quality}` 分資料夾，不同影片、不同畫質不會互相覆寫。完整重跑時會先清空該畫質資料夾的舊 frame，避免字幕段數變少後殘留舊圖片。
 
 ```
 storage/
