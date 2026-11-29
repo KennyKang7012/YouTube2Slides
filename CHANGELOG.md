@@ -62,7 +62,7 @@
 | `89e0a2f` | `test/frontend-component-tests` | 加入 RTL 元件測試 5 項（重置設定、取消確認、Ollama URL、頁碼重置） |
 | `907c1c5` | `fix/frame-width-by-quality` | 影格寬度依畫質輸出、1080p 真正 1920 寬、附 storage 量測 |
 | `b5c1012` | `feat/frame-quality-env` | `FRAME_JPEG_QUALITY` 環境變數、`frame_compression_settings()` seam、新增 14 項測試 |
-| （見 git log） | `chore/production-build-verification` | Production build 驗證（20 秒、938 KB）、產物 smoke test、新增 #18 lint 待辦 |
+| `4c68df8` | `chore/production-build-verification` | Production build 驗證（20 秒、938 KB）、產物 smoke test、新增 #18 lint 待辦 |
 
 ## [2026-11-29]
 
