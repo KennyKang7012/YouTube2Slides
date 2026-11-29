@@ -207,6 +207,7 @@ storage/                          # gitignored，由後端管理
 | UI 強制重翻 payload | `force_retranslate:true` |
 | UI 清除快取 | 移除 nested frames、results、字幕、meta，回首頁 |
 | 舊扁平 cleanup | 測試用舊檔與 nested 檔皆刪除 |
+| 完整重跑 stale frame | 先放置 `frame_9999_stale.jpg`，重跑後 stale 檔不存在、只剩當次 frame |
 
 ## 6. 測試影片與結果
 

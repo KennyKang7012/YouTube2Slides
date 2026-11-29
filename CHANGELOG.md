@@ -48,6 +48,7 @@
 - 移除 Ollama `llama3.2` 硬編碼；模型或思考強度留空時回退到 `.env` 預設，不再直接報錯。
 - 結果快取不再只以 `video_id + quality` 判斷；切換翻譯語言/模型/大綱會 partial 重跑，不再回舊結果。
 - 同影片不同畫質的 frame 不再互相覆寫。
+- 完整重跑時先清空該 `{video_id}/{quality}/` 的舊 frame，避免字幕段數變少後殘留舊圖片。
 
 ### Known Issues
 
