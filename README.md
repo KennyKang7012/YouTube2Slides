@@ -418,7 +418,7 @@ Access to fetch has been blocked by CORS policy
 
 - 舊版結果沒有 `signature`、舊翻譯沒有 metadata：升級後第一次請求會完整重跑／重新翻譯一次。
 - Google Translate 429 時會靜默回原文；AI 翻譯批次錯誤也會回填原文。
-- 截圖受 `compress_frame(max_width=1280)` 限制，1080p 來源實際畫面仍可能是 1280 寬。
+- 影格寬度依畫質輸出（360→640、480→854、720→1280、1080→1920），來源較窄時不放大。1080p 的 storage 佔用約為 1280 寬的 1.82 倍（503 張影片實測 1.21 GB → 2.21 GB），細節見 `docs/TODO.md` #4。
 - Whisper 回傳語言名稱（如 `Chinese`）直接作為翻譯來源，部分模型可能只轉部分繁體。
 
 ## 未來改進
