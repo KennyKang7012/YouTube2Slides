@@ -1,138 +1,156 @@
 # 影片處理快取機制
 
-當使用者對同一支影片重複提交處理請求時，快取機制會直接返回已存在的結果，跳過所有耗費時間與費用的步驟（下載、字幕、翻譯、截圖）。
+本專案採**分層快取**：影片、字幕、截圖與翻譯/大綱分開保存。換翻譯語言或 AI 模型時，會重用影片與截圖，只重跑翻譯/大綱；改畫質、截圖位置或字幕來源時才完整重跑。
 
-## 背景
+## 快取層級
 
-AI 翻譯（OpenAI / Claude / Gemini / Ollama）依照字幕數量或 API 用量計費。若使用者因 server 重啟、前端錯誤或誤操作而重複送出相同影片，會重複扣費。
-
-實際案例：一支 427 段字幕的影片，每次翻譯耗費一筆 API 費用。Server 因 Ctrl+C 中斷後，若無快取機制，重跑會再扣一次。
-
-## 快取邏輯
-
-快取發生在 `backend/app.py` 的 `process_video_task()` 中，取得 `video_id` 之後、下載影片之前：
-
-```python
-# 快取檢查 — 若結果已存在則跳過所有處理
-quality = request.quality.value
-result_file = RESULTS_DIR / f"{video_id}_{quality}.json"
-if result_file.exists():
-    with open(result_file, 'r', encoding='utf-8') as f:
-        cached = json.load(f)
-    jobs[job_id]["result"] = cached.get('result', {})
-    log_job_progress(job_id, step="complete", status=JobStatus.COMPLETED,
-                     progress=100, message="已載入快取結果，略過重新處理")
-    return
-```
-
-## 快取檔案命名規則
-
-```
-storage/results/{video_id}_{quality}.json
-```
-
-| 範例 | 說明 |
-|------|------|
-| `N30XGyPrr6I_720.json` | 影片 N30XGyPrr6I 以 720p 處理的結果 |
-| `N30XGyPrr6I_1080.json` | 同影片以 1080p 處理的結果 |
-
-**不同畫質各自獨立快取**，提交同一影片但選擇不同畫質時，不會命中彼此的快取，而是重新處理並儲存新的快取檔。
-
-## 快取命中條件
-
-`video_id` **AND** `quality` 兩者必須完全一致才會命中：
-
-| video_id | quality | 結果 |
-|----------|---------|------|
-| 相同 | 相同 | ✅ 命中快取，直接返回 |
-| 相同 | 不同 | ❌ 未命中，重新處理 |
-| 不同 | 任意 | ❌ 未命中，重新處理 |
-
-## 如何強制重新處理
-
-若需要對同一支影片（相同畫質）重新處理（例如更換翻譯語言），在前端歷史記錄側邊欄刪除該影片即可。
-
-刪除時後端會清除所有相關快取（`DELETE /api/video/{video_id}`）：
-
-```python
-# 刪除所有畫質的快取檔
-result_files = list(RESULTS_DIR.glob(f"{video_id}_*.json")) + [RESULTS_DIR / f"{video_id}.json"]
-for result_path in result_files:
-    if result_path.exists():
-        result_path.unlink()
-```
-
-## 快取失效情況
-
-- 快取檔案被手動刪除
-- 透過前端「刪除」功能移除該影片記錄
-- 快取 JSON 損毀（讀取失敗時會 fallback 至完整流程，並在 log 印出警告）
-
-```python
-except Exception as e:
-    print(f"[Cache] Failed to load cached result for {video_id}, proceeding with full processing: {e}")
-```
-
----
-
-## 翻譯快取（跨畫質共用）
-
-翻譯結果與畫質無關，只取決於影片字幕內容。因此翻譯快取採用**不含畫質**的獨立命名：
-
-```
-storage/subtitles/{video_id}.{lang}.translated.srt
-```
-
-在翻譯步驟執行前，先檢查此檔案是否已存在：
-
-```python
-if Path(translated_subtitle_path).exists():
-    cached_segs = subtitle_processor.parse_srt(translated_subtitle_path)
-    cached_texts = [seg.text for seg in cached_segs]
-    if len(cached_texts) == len(original_subtitle_texts):
-        translated_subtitle_texts = cached_texts
-        # 直接使用快取，跳過 API 呼叫
-```
-
-段數不吻合時（例如字幕來源有異動）會自動降級重新翻譯，不會使用錯誤的快取。
-
-### 快取命中矩陣（完整）
-
-| 操作 | 結果快取 | 翻譯快取 |
+| 層級 | 路徑 | 何時重用 |
 |---|---|---|
-| 同影片 + 同畫質再提交 | ✅ 全部跳過 | （不會到達翻譯步驟） |
-| 同影片 + 不同畫質 | ❌ 重新截圖 | ✅ 翻譯直接跳過 |
-| 不同影片 | ❌ 完整流程 | ❌ 完整翻譯 |
+| 影片 | `storage/videos/{video_id}.{mp4\|webm\|mkv}` | 下載步驟可跳過 |
+| 字幕 | `storage/subtitles/{video_id}.{lang}.srt` 或 `.optimized.srt` | 字幕來源/語言相同 |
+| 截圖 | `storage/frames/{video_id}/{quality}/frame_*.jpg` | 畫質、截圖位置/偏移、字幕來源相同 |
+| 翻譯 | `storage/subtitles/{video_id}.{lang}.translated.srt` + `.translated.meta.json` | 目標語言、AI provider/model、reasoning effort 相同 |
+| 結果 | `storage/results/{video_id}_{quality}.json` + `signature` | 全部請求參數相同 |
 
----
+截圖以 `{video_id}/{quality}` 分資料夾，不同影片、不同畫質不會互相覆寫。
 
-## 已知限制：結果快取不區分翻譯與模型參數（2026-11-29）
+```
+storage/
+├── videos/
+│   └── {video_id}.{mp4|webm|mkv}
+├── subtitles/
+│   ├── {video_id}.{lang}.srt
+│   ├── {video_id}.{lang}.optimized.srt
+│   ├── {video_id}.{lang}.translated.srt
+│   └── {video_id}.{lang}.translated.meta.json
+├── frames/
+│   └── {video_id}/
+│       └── {quality}/
+│           └── frame_0001_{timestamp}s.jpg
+├── results/
+│   └── {video_id}_{quality}.json   # signature + cache + result
+└── audio/
+    └── {video_id}.mp3
+```
 
-結果快取的 key 只有 `video_id + quality`，**沒有**包含：
+## 請求 signature
+
+結果 JSON 會保存 `signature`，分成兩組：
+
+**Base（決定能否重用影片/字幕/截圖）**
+
+- `version`
+- `quality`
+- `screenshot_position` / `screenshot_offset`
+- `subtitle_languages`
+- `use_ai_transcription` / `whisper_provider`
+
+**翻譯/大綱（決定要不要重跑翻譯/大綱）**
 
 - `translate_to`
+- `generate_outline`
 - `ai_provider`
 - `ai_model`
 - `reasoning_effort`
-- `generate_outline`
 
-實測：同一影片、同畫質已快取 `zh-TW` 結果後，再送出 `translate_to="ja"`，仍直接回傳 `zh-TW` 的結果，且不會產生 `ja` 的翻譯檔。
+API key 不會進入 signature，也不會寫入結果檔。
 
-目前可行的替代方式：
+## 命中行為
 
-1. 每個語言使用不同 `quality`（例如 OpenAI 用 1080、Gemini 用 720）。
-2. 先在歷史記錄刪除該影片；這會刪除所有畫質的結果、影片、字幕，重新跑完整流程。
+| 請求變化 | 行為 |
+|---|---|
+| 全部參數相同 | 完整快取命中，直接回結果 |
+| 只換翻譯語言 | **partial**：重用影片/字幕/截圖，重跑翻譯與大綱 |
+| 只換 AI provider / model / reasoning effort | **partial**：重用影片/字幕/截圖，重跑翻譯與大綱 |
+| 只切換 `generate_outline` | **partial**：重跑翻譯/大綱（AI 翻譯目前與大綱開關耦合） |
+| 改畫質 | 完整重跑（不同結果快取與 frame 資料夾） |
+| 改截圖位置/偏移 | 完整重跑（base signature 不同） |
+| 改字幕來源（Whisper/YouTube、語言） | 完整重跑 |
+| 勾選「強制重新翻譯」 | 跳過完整快取與翻譯快取；若 base 相同則 partial 重翻 |
 
-翻譯快取本身有分語言（`{video_id}.{lang}.translated.srt`），但結果快取會先命中，翻譯步驟根本不會執行。**修正方向是把 `translate_to`（以及需要的模型參數）納入結果快取 key，或增加「只重跑翻譯」的流程。**
+## 結果快取
 
-另外，翻譯快取只比對段數，不比對模型、提示詞版本或 reasoning effort；更換模型不會自動重翻。
+`process_video_task()` 取得 `video_id` 後，先讀取：
 
----
+```python
+result_file = RESULTS_DIR / f"{video_id}_{quality}.json"
+```
+
+只有當 JSON 內的 `signature` 與目前請求完全相同，才直接回傳結果。若 base 相同但翻譯/大綱參數不同，會呼叫 partial reprocess；否則走完整流程。
+
+結果 JSON 範例：
+
+```json
+{
+  "job_id": "...",
+  "video_id": "...",
+  "quality": "1080",
+  "timestamp": "...",
+  "signature": { "version": 2, "quality": "1080", "...": "..." },
+  "cache": {
+    "mode": "partial",
+    "signature": { "...": "..." },
+    "note": "reused video/subtitles/frames; reran translation/outline"
+  },
+  "result": { "...": "..." }
+}
+```
+
+`cache.mode` 可能是：
+
+- `fresh`：完整流程產生
+- `partial`：重用影片/字幕/截圖，只重跑翻譯/大綱
+- `cache`：本次請求完整命中（僅在 job 回應中標示，不覆寫原結果）
+
+## 翻譯快取
+
+翻譯檔與 metadata 分開：
+
+```
+storage/subtitles/{video_id}.{lang}.translated.srt
+storage/subtitles/{video_id}.{lang}.translated.meta.json
+```
+
+metadata 記錄 `source_lang`、`target_lang`、`provider`、`model`、`reasoning_effort`。只有完全符合才重用，因此換模型不會誤用舊翻譯。
+
+舊版翻譯檔沒有 metadata 時，會視為不相符，重新翻譯一次。
+
+## 強制重新翻譯
+
+前端表單有：
+
+> 強制重新翻譯（忽略翻譯/結果快取，重用影片與截圖）
+
+勾選後請求會帶 `force_retranslate: true`：
+
+- 不直接回完整結果快取。
+- base signature 相同時走 partial，重用影片/字幕/截圖。
+- partial 時跳過翻譯檔快取，重新呼叫 AI 或 Google。
+- 適合更換模型、提示詞或要重新產生大綱時使用。
+
+## 清除快取
+
+`SlideViewer` 提供「清除此影片快取」：
+
+- 呼叫 `DELETE /api/video/{video_id}`。
+- 刪除該影片**所有畫質**的結果 JSON、影片、字幕、翻譯 metadata、frame 資料夾。
+- 同時移除本機歷史記錄項目。
+
+舊版扁平 frame 檔名也會一併清除。
+
+## 舊版快取相容
+
+- 舊結果沒有 `signature`：第一次請求會走完整流程。
+- 舊翻譯檔沒有 `.meta.json`：第一次會重新翻譯。
+- 舊 frame 是扁平檔名：仍可顯示、下載與刪除；新結果使用 `{video_id}/{quality}/`。
+- `GET /api/video/{video_id}/download-frames` 同時支援新舊路徑；可加 `?quality=1080` 只打包單一畫質。
 
 ## 相關檔案
 
 | 檔案 | 說明 |
-|------|------|
-| `backend/app.py` | 結果快取讀取/寫入（`process_video_task`, `save_result_to_file`）、刪除（`delete_video`）、翻譯快取檢查（翻譯區塊） |
-| `storage/results/` | 結果快取 JSON 儲存目錄（含畫質，`{video_id}_{quality}.json`） |
-| `storage/subtitles/` | 翻譯快取 SRT 儲存目錄（不含畫質，`{video_id}.{lang}.translated.srt`） |
+|---|---|
+| `backend/app.py` | signature、partial reprocess、翻譯 metadata、結果快取、下載/刪除 |
+| `backend/models/schemas.py` | `force_retranslate`、`cache` 回應欄位 |
+| `backend/services/frame_extractor.py` | `{video_id}/{quality}/` frame 輸出與清理 |
+| `frontend/src/components/VideoInput.js` | 強制重新翻譯選項 |
+| `frontend/src/components/SlideViewer.js` | 快取資訊、清除快取按鈕、ZIP 畫質參數 |

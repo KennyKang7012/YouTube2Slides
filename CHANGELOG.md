@@ -15,6 +15,11 @@
 - `backend/services/openai_config.py`、`backend/services/ollama_config.py`。
 - `CHANGELOG.md`、`docs/2026-11-29-change-record.md`。
 - README 補上 uv 手動啟動、驗證與 `.python-version` / `uv.lock` 說明。
+- README/CLAUDE 補 Web UI 歷史記錄、資料夾拖放/排序與「清除全部」操作。
+- 分層快取：結果 `signature`、base/translation 分組、partial reprocess。
+- 翻譯快取 `.translated.meta.json`（語言/provider/model/effort）。
+- `force_retranslate`、UI 快取資訊、清除此影片快取。
+- frames 改為 `storage/frames/{video_id}/{quality}/`。
 - `.gitignore` 忽略 `.playwright-cli/`、`playwright-report/`、`test-results/`。
 
 ### Changed
@@ -29,7 +34,9 @@
 - `start.sh` 補上 ffmpeg 檢查、uv 官方安裝指令、`npm install` 失敗處理；Windows `.bat` 將 ffmpeg 列為必要。
 - 文件與啟動腳本明確標示**建議 Python 3.11.x**（`backend/.python-version` 為 3.11；實測 3.11.12；3.12+ 未驗證）。
 - 文件與啟動腳本標示 **ffmpeg 實測 8.1.1-full_build**，建議近期 full build 且需含 `libmp3lame`。
-- 文件同步：storage 結構、yt-dlp client 順序、OpenAI Responses API、Ollama 設定、啟動腳本、已知限制。
+- 結果 JSON 加入 `signature` 與 `cache` metadata；同畫質但翻譯/模型/大綱參數不同時只重跑翻譯/大綱。
+- frames 路徑由扁平改為 `{video_id}/{quality}/`，ZIP 下載可帶 `?quality=`。
+- 文件同步：storage 結構、yt-dlp client 順序、OpenAI Responses API、Ollama 設定、啟動腳本、快取、已知限制。
 
 ### Fixed
 
@@ -39,10 +46,12 @@
 - 導覽按鈕在字幕長度變化時上下跳動（實測 y 461→447→419）。
 - Ollama 誤把 `gemma4:31b-cloud` 判為非雲端模型。
 - 移除 Ollama `llama3.2` 硬編碼；模型或思考強度留空時回退到 `.env` 預設，不再直接報錯。
+- 結果快取不再只以 `video_id + quality` 判斷；切換翻譯語言/模型/大綱會 partial 重跑，不再回舊結果。
+- 同影片不同畫質的 frame 不再互相覆寫。
 
 ### Known Issues
 
-- 結果快取 key 只有 `video_id + quality`；切換 `translate_to`、`ai_provider`、`ai_model`、`reasoning_effort` 仍會回舊結果。多語流程需不同畫質或先刪除歷史。
+- 舊版結果沒有 `signature`、舊翻譯沒有 metadata：升級後第一次請求會完整重跑／重新翻譯一次。
 - Google Translate 429 時 `translator.py` 會靜默回原文。
 - `translate_batch()` 的單批錯誤會回填原文；只有例外穿出才觸發 `app.py` 的 Google 降級。
 - 截圖仍受 `compress_frame(max_width=1280)` 限制；1080p 來源實際 frame 仍可能是 1280 寬。
@@ -51,7 +60,6 @@
 - 「重置設定」未清 `useAiTranscription` / `whisperProvider` / `whisperApiKey`。
 - 切換歷史結果時 `SlideViewer` 的 `currentSlide` 不會重置。
 - `VideoInput.js` 取得 Ollama 模型清單仍硬寫 `http://localhost:8000`。
-- 同一影片不同畫質重跑時，frame 檔名只含 `video_id`，可能互相覆寫。
 - 本次 `npm run build` 曾超過 7 分鐘未完成（dev server 編譯與 UI 操作正常），尚未重跑乾淨 production build。
 
 ### Commits
@@ -63,3 +71,4 @@
 | `b38ee39` | `feat/openai-responses-gpt6` | OpenAI Responses API、`gpt-6-sol`、思考強度、UI 自由輸入與環境預設 |
 | `13c1b8d` | `feat/openai-responses-gpt6` | 提高 `openai` 最低版本至 2.37.0 |
 | `9534e0d` | `feat/openai-responses-gpt6` | 新增 CHANGELOG 與 2026-11-29 驗收紀錄 |
+| `2f4829c` | `feat/layered-cache` | 分層快取、partial reprocess、force 重翻、frames 分資料夾 |

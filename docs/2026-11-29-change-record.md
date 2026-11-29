@@ -1,6 +1,6 @@
 # 2026-11-29 開發與驗收紀錄
 
-本文件記錄本次三批變更的範圍、驗收證據、已知問題與重現方式，供日後追蹤與交接。  
+本文件記錄本次變更的範圍、驗收證據、已知問題與重現方式，供日後追蹤與交接。
 變更摘要見根目錄 [CHANGELOG.md](../CHANGELOG.md)。
 
 ## 1. 範圍
@@ -21,9 +21,10 @@
 | `b38ee39` | `feat/openai-responses-gpt6` | OpenAI Responses API、`gpt-6-sol`、思考強度、UI 自由輸入與環境預設 |
 | `13c1b8d` | `feat/openai-responses-gpt6` | 提高 `openai` 最低版本至 2.37.0 |
 | `9534e0d` | `feat/openai-responses-gpt6` | 新增 CHANGELOG 與本紀錄 |
+| `2f4829c` | `feat/layered-cache` | 分層快取、partial reprocess、force 重翻、frames 分資料夾 |
 
-`feat/openai-responses-gpt6` 目前包含前兩個 commit 作為祖先。  
-本紀錄與 `CHANGELOG.md` 收錄於 `9534e0d`（docs）；後續修正見 `git log`。
+`feat/openai-responses-gpt6` 包含前兩個 commit 作為祖先；`feat/layered-cache` 從合併後的 `main` 切出。
+本紀錄與 `CHANGELOG.md` 的文件修正見 `git log`。
 
 ## 3. 測試環境
 
@@ -109,7 +110,17 @@
 - 三個腳本都會顯示／提醒 ffmpeg 實測版本 `8.1.1-full_build`，並要求 full build 與 `libmp3lame`。
 - README/CLAUDE 補上 Windows／macOS 一鍵腳本入口與手動 uv 指令。
 
-### 4.7 OpenAI Responses API
+### 4.7 分層快取與 frames 分資料夾
+
+- 結果 JSON 加入 `signature`（base + translation/outline）與 `cache.mode`。
+- 完整 signature 相同才直接回結果；base 相同時 partial reprocess：重用影片/字幕/截圖，只重跑翻譯/大綱。
+- 翻譯快取新增 `.translated.meta.json`（source/target/provider/model/effort）；換模型不再誤用舊翻譯。
+- 新增 `force_retranslate`，UI 有「強制重新翻譯」選項；partial 時跳過翻譯快取。
+- frames 改為 `storage/frames/{video_id}/{quality}/frame_*.jpg`；ZIP 可帶 `?quality=`；舊扁平格式仍可下載/清理。
+- UI 顯示快取模式與參數；SlideViewer 提供「清除此影片快取」。
+- 舊版結果無 signature、舊翻譯無 metadata 時，第一次會完整重跑/重翻。
+
+### 4.8 OpenAI Responses API
 
 - `backend/services/openai_config.py`：
   - 預設模型 `gpt-6-sol`，可用 `OPENAI_DEFAULT_MODEL` 覆寫。
@@ -124,6 +135,42 @@
   - 思考強度 select 含「預設（medium）」。
   - 模型/思考強度留空時送 `null`，後端套用環境預設。
 - `.env.example`／`.env`：新增 `OPENAI_DEFAULT_MODEL=gpt-6-sol`、`OPENAI_REASONING_EFFORT=medium`。
+
+### 4.9 檔案結構
+
+```
+storage/                          # gitignored，由後端管理
+├── videos/
+│   └── {video_id}.{mp4|webm|mkv}
+├── subtitles/
+│   ├── {video_id}.{lang}.srt
+│   ├── {video_id}.{lang}.optimized.srt
+│   ├── {video_id}.{lang}.translated.srt
+│   └── {video_id}.{lang}.translated.meta.json
+├── frames/
+│   └── {video_id}/
+│       └── {quality}/
+│           └── frame_0001_{timestamp}s.jpg
+├── results/
+│   └── {video_id}_{quality}.json  # signature + cache + result
+└── audio/
+    └── {video_id}.mp3
+```
+
+- 新結果使用 `{video_id}/{quality}/` frame 結構；舊版扁平 frame 仍可讀取、下載與清除。
+- 舊版結果可能沒有 `signature`，舊翻譯可能沒有 `.meta.json`；第一次請求會完整重跑/重翻。
+- `DELETE /api/video/{video_id}` 會清結果、影片、字幕、翻譯 metadata、frame 資料夾。
+
+### 4.10 Web UI 歷史記錄與資料夾
+
+- 側邊欄 ☰ 開啟；📁+ 新增資料夾；✏️ 重新命名；🗑️ 刪除資料夾。
+- 刪除資料夾只把項目移到「未分類」，不刪影片/檔案。
+- 拖到資料夾標題可移動項目；拖到「未分類」可移出；同分類內拖曳可排序。
+- 資料夾與排序只存在 localStorage（`historyFolders`、`folderId`），不進後端。
+- 單筆 🗑️ 與 Viewer「清除此影片快取」都會呼叫 `DELETE /api/video/{video_id}`，刪除該影片所有畫質/檔案。
+- 單筆 🗑️ 只移除該筆本地歷史；若同一影片有多筆歷史，其他項目可能失效。Viewer 的「清除此影片快取」會移除同 `video_id` 的所有本地歷史。
+- 「清除全部」逐筆呼叫 DELETE，清空本地 `videoHistory` 與 `lastHistorySync`，但**保留資料夾定義**。
+- 若後端刪除失敗，會 alert 顯示失敗數量；本地歷史仍會清空。
 
 ## 5. 驗收證據
 
@@ -147,14 +194,26 @@
 | UI 導覽 | 桌面/手機固定，無水平滾動 |
 | 1080 下載/截圖 | 下載 1920×1080；FrameExtractor 1920×1080 |
 | 刪除 `.webm` | PASS |
-| 結果快取切換語言 | 失敗：`translate_to=ja` 仍回 zh-TW，未產 ja 檔 |
+| 分層快取：全新處理 | `fresh`；frames 寫入 `{video_id}/{quality}/`，6 張 |
+| 分層快取：換語言 | `partial`；frame mtime 不變，產生 ja SRT/meta |
+| 分層快取：換模型 | `partial`；translation meta 的 model 變更，重新翻譯 |
+| 分層快取：改截圖位置 | `fresh`；base signature 不同，重新下載/截圖 |
+| 強制重新翻譯 | `partial`；翻譯 meta mtime 變更，frame 不變 |
+| 完整快取命中 | `cache`；訊息「已載入完整快取結果」 |
+| ZIP：單一畫質 | `?quality=720` → 6 個 `frame_*.jpg` |
+| ZIP：全畫質 | 包含 `720/frame_*.jpg` 相對路徑 |
+| ZIP：舊扁平 frames | `mNNs0mKMlF4` → 503 張，舊路徑可下載 |
+| UI 快取資訊 | `partial（重用影片/截圖）｜720p｜翻譯 ja｜ollama / deepseek...` |
+| UI 強制重翻 payload | `force_retranslate:true` |
+| UI 清除快取 | 移除 nested frames、results、字幕、meta，回首頁 |
+| 舊扁平 cleanup | 測試用舊檔與 nested 檔皆刪除 |
 
 ## 6. 測試影片與結果
 
 | 影片 | 長度 | 設定 | 結果 |
 |---|---|---|---|
-| `jNQXAC9IVRw`（Me at the zoo） | 19s | 1080p / zh-TW / 多語 ja、zh-CN | 6 張；用於驗證幀、翻譯檔與多語 |
-| `8xd_zdGJXyQ`（Claude Ship） | 662s | 1080p / zh-TW / Ollama deepseek | 111 張、163.7 秒；語言快取切換失敗 |
+| `jNQXAC9IVRw`（Me at the zoo） | 19s | 720p / zh-TW、ja / Ollama deepseek、glm | 6 張；分層快取 full/partial/force、模型切換、ZIP、UI 清除測試 |
+| `8xd_zdGJXyQ`（Claude Ship） | 662s | 1080p / zh-TW / Ollama deepseek | 111 張、163.7 秒；舊版快取切換失敗，修正後改以 jNQ 驗證 partial |
 | `lnEpmSAwnkI`（Herdr 多 Agent） | 920s | 1080p / zh-TW / Ollama deepseek | 527 張、475.7 秒、大綱 860 字 |
 | `3ZVWhFI5bpw`（AI 終端 herdr） | 684s | 1080p / zh-TW / Groq Whisper + deepseek | 294 張、353.3 秒；部分簡體殘留 |
 | `mNNs0mKMlF4`（Claude 記憶系統） | 960s | 1080p / zh-TW / Groq Whisper + OpenAI gpt-6-sol medium | 503 張、506.6 秒、大綱 1684 字；0 個簡體殘留 |
@@ -165,7 +224,7 @@
 
 | 問題 | 影響 | 建議 |
 |---|---|---|
-| 結果快取只認 `video_id + quality` | 切換語言/提供商/模型仍回舊結果 | 將 `translate_to` 等納入 key，或新增「只重跑翻譯」 |
+| 舊結果無 signature／舊翻譯無 metadata | 升級後第一次需完整重跑／重翻 | 已提供相容 fallback；可接受一次性成本 |
 | Google Translate 429 靜默回原文 | 使用者誤以為翻譯成功 | 拋錯或標記未翻譯 |
 | `translate_batch()` 吞掉批次錯誤 | 模型失效時輸出原文、job 仍完成 | 錯誤上拋或記錄 per-batch 狀態 |
 | `compress_frame(max_width=1280)` | 1080 截圖仍是 1280 寬 | 依畫質傳入寬度或取消上限 |
@@ -174,7 +233,6 @@
 | 重置設定未清 Whisper 狀態 | 舊金鑰/勾選可能被重新儲存 | 補齊 reset 欄位 |
 | `SlideViewer` currentSlide 未重置 | 切換歷史結果停在舊頁 | 監聽 result 變更重置 |
 | Ollama 模型清單 URL 硬寫 | 遠端後端失效 | 使用 `REACT_APP_API_URL` |
-| frame 檔名只含 video_id | 不同畫質互相覆寫 | 加 quality 或 result 目錄 |
 | production build 曾卡住 | 尚未乾淨 build | 停 dev server 後重跑 `npm run build` |
 
 ## 8. 重現方式
@@ -232,15 +290,16 @@ print(r.output_text)
 - **UI 金鑰優先於 `.env`**：`api_key or env_key`；UI 欄位空白才回退 `.env`。
 - 修改 `.env` 後需**重啟後端**，服務在 `__init__` 讀取金鑰。
 - Ollama `:cloud` 模型仍經由本機 daemon（預設 `http://localhost:11434`）；需先 `ollama signin`。
-- 同一影片想換語言時，現行版本需不同畫質或刪除歷史；不要只看 job `completed` 就以為已重新翻譯。
+- 換語言/模型/大綱會走 partial，重用影片與 `frames/{video_id}/{quality}/`；改畫質或截圖位置才會完整重跑。
+- 表單「強制重新翻譯」會跳過翻譯快取；適合換模型或提示詞。
+- `SlideViewer` 顯示快取模式與參數；「清除此影片快取」會刪除該影片所有畫質結果、影片、字幕與 frame 資料夾。
 - 後端 job 狀態只存在記憶體；重啟後要用歷史結果查詢。
 - `storage/` 為 gitignored；測試產物不會進 commit。
 
 ## 10. 後續建議順序
 
-1. 修正結果快取 key（`translate_to` / 模型參數）。
-2. 修正 `translate_batch()` 錯誤處理，讓 Agent 能判斷模型失效。
-3. 調整 `compress_frame` 寬度，讓 1080p 真正輸出 1920 寬。
-4. Whisper 語言正規化 + OpenCC（中文→繁體）。
-5. 修正 provider 佔位誤判、重置設定、`currentSlide`、Ollama URL。
-6. 停 dev server 後重跑乾淨 production build。
+1. 修正 `translate_batch()` 錯誤處理，讓 Agent 能判斷模型失效。
+2. 調整 `compress_frame` 寬度，讓 1080p 真正輸出 1920 寬。
+3. Whisper 語言正規化 + OpenCC（中文→繁體）。
+4. 修正 provider 佔位誤判、重置設定、`currentSlide`、Ollama URL。
+5. 停 dev server 後重跑乾淨 production build。

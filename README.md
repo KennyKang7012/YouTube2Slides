@@ -7,6 +7,7 @@
 - 擷取關鍵畫面,生成「逐頁幻燈片」觀看流程。
 - 可選擇翻譯與 AI 產生影片大綱(支援 OpenAI / Claude / Gemini / 本機 Ollama)。
 - AI 語音辨識生成字幕(支援 OpenAI Whisper 與 Groq Whisper,無字幕影片適用)。
+- 分層快取:換語言或模型時重用影片/截圖,只重跑翻譯與大綱;可強制重翻或清除快取。
 
 ## 功能特色
 
@@ -237,6 +238,13 @@ Content-Type: application/json
 GET /api/jobs/{job_id}
 ```
 
+### 下載影格 ZIP
+```http
+GET /api/video/{video_id}/download-frames?quality=1080
+```
+
+`quality` 可省略；省略時會打包該影片所有畫質，ZIP 內保留畫質子目錄。
+
 ### 翻譯文字
 ```http
 POST /api/translate
@@ -298,11 +306,17 @@ YouTube2Slides/
 │   │   └── {video_id}.{mp4|webm|mkv}   # 下載的影片，容器由 yt-dlp 決定
 │   ├── subtitles/
 │   │   ├── {video_id}.{lang}.srt
-│   │   └── {video_id}.{lang}.translated.srt
+│   │   ├── {video_id}.{lang}.optimized.srt
+│   │   ├── {video_id}.{lang}.translated.srt
+│   │   └── {video_id}.{lang}.translated.meta.json
 │   ├── frames/
-│   │   └── {video_id}_frame_0001_{timestamp}s.jpg
-│   └── results/
-│       └── {video_id}_{quality}.json   # 歷史記錄來源
+│   │   └── {video_id}/
+│   │       └── {quality}/
+│   │           └── frame_0001_{timestamp}s.jpg
+│   ├── results/
+│   │   └── {video_id}_{quality}.json   # signature + cache + result
+│   └── audio/
+│       └── {video_id}.mp3              # Whisper 抽取的音訊
 ├── setup_and_start.bat             # Windows 自動啟動腳本
 ├── setup_and_start.py              # 跨平台自動啟動腳本（Windows/macOS/Linux）
 ├── start.sh                        # macOS/Linux 啟動腳本
@@ -346,9 +360,53 @@ Access to fetch has been blocked by CORS policy
 - [docs/yt_dlp_download_error_analysis.md](docs/yt_dlp_download_error_analysis.md)
 - [docs/upgrade_python_and_requirements.md](docs/upgrade_python_and_requirements.md)
 
+## 快取行為
+
+- 同影片、同畫質、同參數：完整快取，直接回結果。
+- 只換翻譯語言／AI 模型／思考強度：重用影片、字幕、截圖，只重跑翻譯與大綱。
+- 改畫質、截圖位置或字幕來源：完整重跑。
+- 表單「強制重新翻譯」：跳過完整與翻譯快取，重用截圖重翻。
+- Viewer 會顯示快取模式與參數，並提供「清除此影片快取」。
+
+詳細規則見 [docs/video_processing_cache.md](docs/video_processing_cache.md)。
+
+## Web UI：歷史記錄與資料夾
+
+點左上角 **☰** 開啟側邊欄；**✕** 關閉。
+
+### 資料夾
+
+| 操作 | 方式 | 結果 |
+|---|---|---|
+| 新增資料夾 | 點 **📁+**，輸入名稱 | 新增一個資料夾，項目歸類用 |
+| 重新命名 | 點資料夾右側 **✏️**，輸入後按 Enter 或點空白處 | 只改資料夾名稱 |
+| 刪除資料夾 | 點資料夾右側 **🗑️** 並確認 | 資料夾內的項目移到「未分類」，**不會刪除影片或檔案** |
+| 展開／收合 | 點資料夾名稱或 📁/📂 圖示 | 顯示或隱藏資料夾內項目 |
+| 移入資料夾 | 把歷史項目拖到資料夾標題 | 該項目 `folderId` 改為此資料夾 |
+| 移出資料夾 | 把項目拖到「未分類」區域 | `folderId` 設回 `null` |
+| 排序 | 在同一資料夾或「未分類」內拖曳項目 | 只會在同一個分類內重新排序；跨分類請先移到同一區 |
+
+資料夾與排序只存在瀏覽器 `localStorage`（`historyFolders`、項目 `folderId`），**不會同步到後端或其他裝置**。後端歷史同步會保留本地 `folderId`；清除瀏覽器資料會失去資料夾分類。
+
+### 刪除歷史
+
+| 操作 | 方式 | 影響 |
+|---|---|---|
+| 刪除單一影片 | 項目右側 **🗑️** 並確認 | 呼叫後端刪除該影片**所有畫質**的結果、影片、字幕、翻譯 metadata、frame 資料夾；同時移除該筆本地歷史項目 |
+
+> 單筆 🗑️ 只移除該筆本地歷史，但後端會刪除同一個 `video_id` 的所有畫質/檔案。若同一影片在歷史有多筆（不同 job/畫質），其他項目可能變成失效連結；建議用 Viewer 的「清除此影片快取」一次清乾淨。
+| 清除全部 | 歷史記錄標題右側 **清除全部** 並確認 | 逐筆呼叫後端刪除目前歷史中的所有影片，然後清空本地歷史與 `lastHistorySync` |
+
+「清除全部」的注意事項：
+
+- 只清歷史項目涉及的影片；**不會刪除資料夾定義**，資料夾會保留（可能顯示 0 筆）。要刪資料夾請用資料夾右側 **🗑️**。
+- 若某支影片後端刪除失敗，會計入失敗數量並以 alert 顯示；本地歷史仍會被清空，但該影片檔案可能還在。
+- 清除全部會移除 `lastHistorySync`，避免下一次同步把已刪除的項目從後端帶回來。
+- 這和 Viewer 的「清除此影片快取」不同：Viewer 只清**當前這一支影片**（所有畫質），清除全部是清**所有歷史影片**。
+
 ## 已知限制
 
-- 結果快取只認 `video_id + quality`；切換翻譯語言、AI 提供商、模型或思考強度仍會回舊結果。
+- 舊版結果沒有 `signature`、舊翻譯沒有 metadata：升級後第一次請求會完整重跑／重新翻譯一次。
 - Google Translate 429 時會靜默回原文；AI 翻譯批次錯誤也會回填原文。
 - 截圖受 `compress_frame(max_width=1280)` 限制，1080p 來源實際畫面仍可能是 1280 寬。
 - Whisper 回傳語言名稱（如 `Chinese`）直接作為翻譯來源，部分模型可能只轉部分繁體。
