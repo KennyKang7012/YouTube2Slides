@@ -100,7 +100,7 @@ OLLAMA_DEFAULT_MODEL=... # API 未指定 ai_model 時的預設（UI 會送自己
 - **強制重新翻譯**：`force_retranslate=true` 會跳過完整結果快取與翻譯快取，但盡量重用已存在的影片/截圖
 - **AI 翻譯觸發條件**（`process_video_task()`）: 需要 `request.generate_outline and request.ai_provider` 同時為真；否則使用 Google Translate
 - **OpenAI 使用 Responses API**：`client.responses.create()`、預設模型 `gpt-6-sol`、`reasoning_effort` 支援 `none/low/medium/high/xhigh/max`（預設 `medium`）；舊模型（gpt-4o 等）不送 reasoning 參數
-- **AI 翻譯錯誤處理**：若例外穿出 `translate_batch()`，`app.py` 會降級至 Google Translate；但單一批次內的錯誤目前會被 `translate_batch()` 吞掉並回填原文（已知限制）
+- **翻譯錯誤處理**：`translate_batch()` 與 Google `batch_translate()` 都回傳 `TranslationOutcome`（`services/translation_outcome.py`）。暫時性錯誤重試 3 次（1s、2s）；額度用盡 429／金鑰 401/403 等永久性錯誤**不重試**並中止後續批次。最終失敗的段落保留原文、記進 `failures`，結果 JSON 的 `translation.status` 標為 `partial`，且**不寫翻譯 metadata**（下次重試）；完整結果快取也不會把 partial 當命中。只有前置設定錯誤（如 Ollama 模型未指定）才會穿出給 `app.py` 降級 Google
 
 ### 前端架構 (React)
 
@@ -203,8 +203,8 @@ cd backend && uv sync
 ## 已知限制（2026-11-29）
 
 - 舊版結果沒有 `signature`、舊翻譯沒有 metadata：升級後第一次請求會完整重跑／重新翻譯一次。
-- Google Translate 429 時 `translator.py` 會靜默回原文。
-- `translate_batch()` 的單批錯誤會回填原文；只有例外穿出才觸發 Google 降級。
+- Google Translate 429 現在會中止剩餘段落並標記 `partial`，不再靜默回原文；但 `translate_subtitle_segments()`（`translate_srt_file()` 使用，目前無 API 呼叫端）仍保留舊的靜默回原文行為。
+- `partial` 的結果會保留在歷史記錄中；下次同參數請求會重跑翻譯，但**修復前已寫入的舊結果沒有 `translation` 欄位**，仍會被當成完整快取命中，需 `force_retranslate` 或清除快取才會更新。
 - 截圖最後受 `compress_frame(max_width=1280)` 限制，1080p 來源實際 frame 仍可能是 1280 寬。
 - Whisper 回傳的語言名稱（如 `Chinese`）直接當 `source_lang`；部分模型可能只轉部分繁體。
 - `/api/ai-providers` 仍會把 `.env` 佔位字串視為已設定。
@@ -216,4 +216,11 @@ cd backend && uv sync
 
 ## 測試
 
-本專案目前無自動化測試。功能驗證需手動透過瀏覽器操作。
+```bash
+cd backend
+uv run pytest -q
+```
+
+- 測試位於 `backend/tests/`，全部離線：provider 以 monkeypatch 打樁，不需金鑰、不連網。
+- 已涵蓋：批次重試、額度用盡中止、數量不符視為失敗、`partial` 標記與 metadata 失效、快取不把 partial 當命中。
+- 影像層（截圖、下載、UI 導航）仍需手動透過瀏覽器驗證。

@@ -21,6 +21,9 @@
 - `force_retranslate`、UI 快取資訊、清除此影片快取。
 - frames 改為 `storage/frames/{video_id}/{quality}/`。
 - `.gitignore` 忽略 `.playwright-cli/`、`playwright-report/`、`test-results/`。
+- `backend/services/translation_outcome.py`：`TranslationOutcome`／`BatchFailure` 與重試、額度用盡策略。
+- 結果 JSON 新增 `translation` 欄位：`provider`、`status`（`complete`／`partial`）、未翻譯段數與索引、`aborted`。
+- `backend/tests/`：26 項離線 pytest（打樁 provider，不需金鑰、不連網）。
 
 ### Changed
 
@@ -50,12 +53,17 @@
 - 同影片不同畫質的 frame 不再互相覆寫。
 - 完整重跑時先清空該 `{video_id}/{quality}/` 的舊 frame，避免字幕段數變少後殘留舊圖片。
 - 單筆歷史刪除後同步移除同 `video_id` 的所有本地歷史，避免 UI 留下已刪檔案的失效項目。
+- AI 翻譯批次例外或回傳數量不符時，不再靜默回填原文並寫入成功 metadata；改為標記 `partial`、刪除翻譯 fingerprint。
+- Google 翻譯 429（額度用盡）不再靜默回原文；會中止剩餘段落並標記 `partial`。
+- 429／金鑰 401/403 等永久性錯誤不再重試，避免對已耗盡的額度連續請求。
 
 ### Known Issues
 
 - 舊版結果沒有 `signature`、舊翻譯沒有 metadata：升級後第一次請求會完整重跑／重新翻譯一次。
-- Google Translate 429 時 `translator.py` 會靜默回原文。
-- `translate_batch()` 的單批錯誤會回填原文；只有例外穿出才觸發 `app.py` 的 Google 降級。
+- `translate_subtitle_segments()`（僅 `translate_srt_file()` 使用，目前無 API 呼叫端）仍會吞掉錯誤回原文。
+- `POST /api/translate` 現在會在 Google 失敗時回 400，不再回傳原文；目前前端沒有呼叫端。
+- 修復前產生的舊結果沒有 `translation` 欄位，仍會被當成完整快取命中，需 `force_retranslate` 或清除快取才會重新翻譯。
+- `partial` 的結果仍會覆寫既有 `*.translated.srt` 並刪除其 metadata，先前的成功翻譯快取因此失效（這是刻意行為：避免錯誤內容被重用）。
 - 截圖仍受 `compress_frame(max_width=1280)` 限制；1080p 來源實際 frame 仍可能是 1280 寬。
 - Whisper 回傳語言名稱（如 `Chinese`）直接作為 `source_lang`；部分模型可能只轉部分繁體（OpenAI `gpt-6-sol` 測試為 0 個簡體殘留，Ollama `deepseek` 有部分殘留）。
 - `/api/ai-providers` 會把 `.env` 的佔位字串視為已設定。
@@ -79,3 +87,4 @@
 | `fe5585a` | `main` (PR #3) | 合併 stale frame 修正 |
 | `970f483` | `fix/history-delete-consistency` | 單筆刪除同步清除同影片本地歷史 |
 | `791a657` | `main` (PR #4) | 合併歷史刪除一致性修正 |
+| `5e6b4eb` | `fix/translate-batch-errors` | 翻譯批次失敗標記 `partial`、額度用盡不重試、新增 pytest |
