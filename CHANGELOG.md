@@ -49,6 +49,7 @@
 - 結果快取不再只以 `video_id + quality` 判斷；切換翻譯語言/模型/大綱會 partial 重跑，不再回舊結果。
 - 同影片不同畫質的 frame 不再互相覆寫。
 - 完整重跑時先清空該 `{video_id}/{quality}/` 的舊 frame，避免字幕段數變少後殘留舊圖片。
+- 單筆歷史刪除後同步移除同 `video_id` 的所有本地歷史，避免 UI 留下已刪檔案的失效項目。
 
 ### Known Issues
 

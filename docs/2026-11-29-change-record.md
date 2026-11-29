@@ -168,7 +168,7 @@ storage/                          # gitignored，由後端管理
 - 拖到資料夾標題可移動項目；拖到「未分類」可移出；同分類內拖曳可排序。
 - 資料夾與排序只存在 localStorage（`historyFolders`、`folderId`），不進後端。
 - 單筆 🗑️ 與 Viewer「清除此影片快取」都會呼叫 `DELETE /api/video/{video_id}`，刪除該影片所有畫質/檔案。
-- 單筆 🗑️ 只移除該筆本地歷史；若同一影片有多筆歷史，其他項目可能失效。Viewer 的「清除此影片快取」會移除同 `video_id` 的所有本地歷史。
+- 單筆 🗑️ 與 Viewer 的「清除此影片快取」都會移除同 `video_id` 的所有本地歷史，避免後端已刪檔但 UI 留下失效項目。
 - 「清除全部」逐筆呼叫 DELETE，清空本地 `videoHistory` 與 `lastHistorySync`，但**保留資料夾定義**。
 - 若後端刪除失敗，會 alert 顯示失敗數量；本地歷史仍會清空。
 
