@@ -22,6 +22,10 @@
 | `13c1b8d` | `feat/openai-responses-gpt6` | 提高 `openai` 最低版本至 2.37.0 |
 | `9534e0d` | `feat/openai-responses-gpt6` | 新增 CHANGELOG 與本紀錄 |
 | `2f4829c` | `feat/layered-cache` | 分層快取、partial reprocess、force 重翻、frames 分資料夾 |
+| `a246ac0` | `fix/frame-stale-cleanup` | 完整重跑時清除同畫質殘留 frame |
+| `970f483` | `fix/history-delete-consistency` | 單筆刪除同步清除同影片本地歷史 |
+
+目前 `main` HEAD：`791a657`（PR #4 merge）。PR #1–#4 已合併；上述分支保留未刪。
 
 `feat/openai-responses-gpt6` 包含前兩個 commit 作為祖先；`feat/layered-cache` 從合併後的 `main` 切出。
 本紀錄與 `CHANGELOG.md` 的文件修正見 `git log`。
@@ -208,6 +212,8 @@ storage/                          # gitignored，由後端管理
 | UI 清除快取 | 移除 nested frames、results、字幕、meta，回首頁 |
 | 舊扁平 cleanup | 測試用舊檔與 nested 檔皆刪除 |
 | 完整重跑 stale frame | 先放置 `frame_9999_stale.jpg`，重跑後 stale 檔不存在、只剩當次 frame |
+| AI 字幕核取方塊 | 480p + Groq：`English.srt` 4 段、4 張；不勾時 `en.srt` 6 段、6 張 |
+| 單筆刪除本地歷史 | 兩筆同 `__testdel__` 測試記錄，刪一筆後兩筆皆移除；正式 jNQ 6 張保留 |
 
 ## 6. 測試影片與結果
 
@@ -234,6 +240,7 @@ storage/                          # gitignored，由後端管理
 | 重置設定未清 Whisper 狀態 | 舊金鑰/勾選可能被重新儲存 | 補齊 reset 欄位 |
 | `SlideViewer` currentSlide 未重置 | 切換歷史結果停在舊頁 | 監聽 result 變更重置 |
 | Ollama 模型清單 URL 硬寫 | 遠端後端失效 | 使用 `REACT_APP_API_URL` |
+| Ollama 自動選模型可能送 null | UI 顯示與實際環境預設可能不同 | submit 時用 `aiModel || ollamaModels[0]?.name` |
 | production build 曾卡住 | 尚未乾淨 build | 停 dev server 後重跑 `npm run build` |
 
 ## 8. 重現方式

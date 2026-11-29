@@ -62,6 +62,7 @@
 - 「重置設定」未清 `useAiTranscription` / `whisperProvider` / `whisperApiKey`。
 - 切換歷史結果時 `SlideViewer` 的 `currentSlide` 不會重置。
 - `VideoInput.js` 取得 Ollama 模型清單仍硬寫 `http://localhost:8000`。
+- UI 自動選取 Ollama 第一個模型時，請求可能送 `ai_model:null`；後端會回退 `OLLAMA_DEFAULT_MODEL`，若兩者不同會造成顯示與實際模型不一致。
 - 本次 `npm run build` 曾超過 7 分鐘未完成（dev server 編譯與 UI 操作正常），尚未重跑乾淨 production build。
 
 ### Commits
@@ -74,3 +75,7 @@
 | `13c1b8d` | `feat/openai-responses-gpt6` | 提高 `openai` 最低版本至 2.37.0 |
 | `9534e0d` | `feat/openai-responses-gpt6` | 新增 CHANGELOG 與 2026-11-29 驗收紀錄 |
 | `2f4829c` | `feat/layered-cache` | 分層快取、partial reprocess、force 重翻、frames 分資料夾 |
+| `a246ac0` | `fix/frame-stale-cleanup` | 完整重跑時清除同畫質殘留 frame |
+| `fe5585a` | `main` (PR #3) | 合併 stale frame 修正 |
+| `970f483` | `fix/history-delete-consistency` | 單筆刪除同步清除同影片本地歷史 |
+| `791a657` | `main` (PR #4) | 合併歷史刪除一致性修正 |

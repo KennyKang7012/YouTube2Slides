@@ -210,6 +210,7 @@ cd backend && uv sync
 - `/api/ai-providers` 仍會把 `.env` 佔位字串視為已設定。
 - 「重置設定」未清 `useAiTranscription` / `whisperProvider` / `whisperApiKey`；切換歷史結果時 `SlideViewer` 的 `currentSlide` 不會重置。
 - `VideoInput.js` 取得 Ollama 模型清單仍硬寫 `http://localhost:8000`。
+- UI 自動選取 Ollama 第一個模型時，請求可能送 `ai_model:null`；後端會用 `OLLAMA_DEFAULT_MODEL`，若不同會出現顯示與實際模型不一致。
 - OpenAI Responses API 需 `openai>=2.37.0`（本專案目前 2.37.0）。
 - 舊版扁平 frame 檔仍保留；新結果使用 `{video_id}/{quality}/`。清除快取會同時處理兩種格式。
 
