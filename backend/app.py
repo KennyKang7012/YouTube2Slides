@@ -857,11 +857,11 @@ async def delete_video(video_id: str):
         # Delete frames
         deleted_items["frames"] = frame_extractor.cleanup_frames(video_id)
 
-        # Delete video file
-        video_path = Path(f"../storage/videos/{video_id}.mp4")
-        if video_path.exists():
-            video_path.unlink()
-            deleted_items["video"] = True
+        # Delete video file(s) — yt-dlp may produce .mp4, .webm or .mkv
+        for video_file in Path("../storage/videos").glob(f"{video_id}.*"):
+            if video_file.suffix.lower() in ('.mp4', '.webm', '.mkv'):
+                video_file.unlink()
+                deleted_items["video"] = True
 
         # Delete subtitle files
         subtitles_dir = Path(f"../storage/subtitles")

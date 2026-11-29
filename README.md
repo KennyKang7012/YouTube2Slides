@@ -221,16 +221,16 @@ YouTube2Slides/
 │   │       ├── historyManager.js   # localStorage 歷史記錄管理
 │   │       └── settingsManager.js  # 使用者設定管理
 │   └── package.json
-├── storage/                        # 後端儲存目錄
-│   └── {job_id}/
-│       ├── video.mp4               # 下載的影片
-│       ├── original_subtitle.srt   # 原始字幕
-│       ├── translated_subtitle.srt # 翻譯後字幕
-│       ├── ai_outline.txt          # AI 生成的大綱
-│       └── frames/                 # 截取的影格
-│           ├── frame_0001.jpg
-│           ├── frame_0002.jpg
-│           └── ...
+├── storage/                        # 後端儲存目錄（gitignored）
+│   ├── videos/
+│   │   └── {video_id}.{mp4|webm|mkv}   # 下載的影片，容器由 yt-dlp 決定
+│   ├── subtitles/
+│   │   ├── {video_id}.{lang}.srt
+│   │   └── {video_id}.{lang}.translated.srt
+│   ├── frames/
+│   │   └── {video_id}_frame_0001_{timestamp}s.jpg
+│   └── results/
+│       └── {video_id}_{quality}.json   # 歷史記錄來源
 ├── setup_and_start.bat             # Windows 自動啟動腳本
 ├── setup_and_start.py              # macOS/Linux 自動啟動腳本
 ├── CLAUDE.md                       # Claude Code 專案說明

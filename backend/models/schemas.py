@@ -77,7 +77,7 @@ class ProcessVideoRequest(BaseModel):
     ai_model: Optional[str] = Field(default=None, description="AI model to use")
     api_key: Optional[str] = Field(default=None, description="API key for AI provider")
     use_ai_transcription: bool = Field(default=False, description="Use Whisper for audio transcription")
-    whisper_provider: WhisperProvider = Field(default=WhisperProvider.OPENAI, description="Whisper provider")
+    whisper_provider: Optional[WhisperProvider] = Field(default=WhisperProvider.OPENAI, description="Whisper provider")
     whisper_api_key: Optional[str] = Field(default=None, description="API key for Whisper provider")
 
 

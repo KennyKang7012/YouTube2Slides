@@ -210,20 +210,30 @@ function SlideViewer({ result, onReset }) {
       </div>
 
       <div className="slide-container">
-        <button
-          className="nav-btn prev-btn"
-          onClick={prevSlide}
-          disabled={currentSlide === 0}
-        >
-          ‹
-        </button>
-
         <div className="slide-content">
-          <img
-            src={`${API_BASE_URL}/${frame.path.replace(/\\/g, '/')}`}
-            alt={`Slide ${currentSlide + 1}`}
-            className="slide-image"
-          />
+          <div className="slide-image-wrapper">
+            <img
+              src={`${API_BASE_URL}/${frame.path.replace(/\\/g, '/')}`}
+              alt={`Slide ${currentSlide + 1}`}
+              className="slide-image"
+            />
+            <button
+              className="nav-btn prev-btn"
+              onClick={prevSlide}
+              disabled={currentSlide === 0}
+              aria-label="上一張"
+            >
+              ‹
+            </button>
+            <button
+              className="nav-btn next-btn"
+              onClick={nextSlide}
+              disabled={currentSlide === frames.length - 1}
+              aria-label="下一張"
+            >
+              ›
+            </button>
+          </div>
           {frame.subtitle && (
             <div className="subtitle-box original-subtitle">
               <div className="subtitle-label">原文</div>
@@ -237,14 +247,6 @@ function SlideViewer({ result, onReset }) {
             </div>
           )}
         </div>
-
-        <button
-          className="nav-btn next-btn"
-          onClick={nextSlide}
-          disabled={currentSlide === frames.length - 1}
-        >
-          ›
-        </button>
       </div>
 
       <div className="thumbnail-strip-container">

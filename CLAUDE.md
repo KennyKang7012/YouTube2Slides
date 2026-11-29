@@ -116,19 +116,20 @@ GROQ_API_KEY=...         # Whisper 語音辨識（Groq，更快速）
 ```
 storage/
 ├── results/
-│   └── {video_id}.json            # 持久化處理結果（歷史記錄來源）
+│   └── {video_id}_{quality}.json  # 持久化處理結果（歷史記錄來源）
 ├── subtitles/
+│   ├── {video_id}.{lang}.srt      # 原始或 Whisper 字幕
+│   ├── {video_id}.{lang}.optimized.srt
 │   └── {video_id}.{lang}.translated.srt
 ├── frames/
-│   └── {video_id}/
-│       ├── frame_0001.jpg
-│       └── ...
-└── {job_id}/
-    ├── video.mp4
-    └── original_subtitle.srt
+│   └── {video_id}_frame_0001_{timestamp}s.jpg
+├── videos/
+│   └── {video_id}.{mp4|webm|mkv}  # 實際容器由 yt-dlp 合併結果決定
+└── audio/
+    └── {video_id}.mp3             # Whisper 抽取的音訊
 ```
 
-注意：翻譯後字幕存至 `storage/subtitles/`，不在 `{job_id}/` 目錄內。
+注意：翻譯後字幕存至 `storage/subtitles/`，不在 `{job_id}/` 目錄內。影片容器可能是 `.mp4`、`.webm`（AV1）或 `.mkv`，程式以實際產生的檔案為準。
 
 ## 常見開發任務
 
