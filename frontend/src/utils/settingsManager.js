@@ -51,6 +51,9 @@ export const getDefaultSettings = () => {
     aiProvider: 'openai',
     aiModel: 'gpt-6-sol',
     reasoningEffort: 'medium',
-    apiKey: ''
+    apiKey: '',
+    useAiTranscription: false,
+    whisperProvider: 'openai',
+    whisperApiKey: ''
   };
 };

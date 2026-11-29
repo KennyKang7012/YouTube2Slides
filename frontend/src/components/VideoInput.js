@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import './VideoInput.css';
 import { getSettings, saveSettings, getDefaultSettings } from '../utils/settingsManager';
+import { getOllamaModelsUrl } from '../api/api';
 
 function VideoInput({ onSubmit }) {
   const [url, setUrl] = useState('');
@@ -52,7 +53,7 @@ function VideoInput({ onSubmit }) {
   const loadOllamaModels = async () => {
     setLoadingOllamaModels(true);
     try {
-      const response = await fetch('http://localhost:8000/api/ollama/models');
+      const response = await fetch(getOllamaModelsUrl());
       const data = await response.json();
       if (data.models && data.models.length > 0) {
         setOllamaModels(data.models);
@@ -186,6 +187,9 @@ function VideoInput({ onSubmit }) {
       setAiModel(defaults.aiModel);
       setReasoningEffort(defaults.reasoningEffort || 'medium');
       setApiKey(defaults.apiKey);
+      setUseAiTranscription(defaults.useAiTranscription);
+      setWhisperProvider(defaults.whisperProvider);
+      setWhisperApiKey(defaults.whisperApiKey);
       localStorage.removeItem('videoConverterSettings');
       alert('✅ 設定已重置為預設值');
     }
