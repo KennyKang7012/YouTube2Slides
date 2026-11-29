@@ -25,7 +25,7 @@
 | `a246ac0` | `fix/frame-stale-cleanup` | 完整重跑時清除同畫質殘留 frame |
 | `970f483` | `fix/history-delete-consistency` | 單筆刪除同步清除同影片本地歷史 |
 
-目前 `main` HEAD：`c8e8c3e`（2026-11-29 文件補齊 commit；前一個程式碼 merge 為 `791a657`，PR #4）。PR #1–#4 已合併。
+本節狀態截至 `c8e8c3e`（2026-11-29 補齊 PR #3/#4 的文件 commit；前一個程式碼 merge 為 `791a657`，PR #4）。PR #1–#4 已合併。後續合併會推進 `main`，實際 HEAD 請以 `git log --oneline -1` 為準。
 
 分支現況（2026-11-29 以 `git ls-remote --heads origin` 核對）：
 
