@@ -33,7 +33,7 @@ from models.schemas import (
 )
 from services.youtube import YouTubeService
 from services.subtitle import SubtitleProcessor
-from services.frame_extractor import FrameExtractor
+from services.frame_extractor import FrameExtractor, resolve_frame_width
 from services.translator import TranslationService
 from services.language_codes import is_language_code_like, normalize_language
 from services.ai_outline import AIOutlineService
@@ -1191,8 +1191,11 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
             message="壓縮影格與整理字幕..."
         )
         total_frames = len(frames_data)
+        frame_width = resolve_frame_width(request.quality.value)
         for i, frame in enumerate(frames_data):
-            frame_extractor.compress_frame(frame['path'], quality=85)
+            frame_extractor.compress_frame(
+                frame['path'], quality=85, max_width=frame_width
+            )
             if translated_subtitle_texts and i < len(translated_subtitle_texts):
                 frame['subtitle_translated'] = translated_subtitle_texts[i]
 

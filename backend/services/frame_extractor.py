@@ -11,6 +11,22 @@ from PIL import Image
 import io
 
 
+# 投影片輸出寬度依影片畫質決定；1080p 給原生 1920，不再被 1280 截斷。
+FRAME_WIDTH_BY_QUALITY = {
+    "360": 640,
+    "480": 854,
+    "720": 1280,
+    "1080": 1920,
+}
+DEFAULT_FRAME_WIDTH = 1280
+
+
+def resolve_frame_width(quality) -> int:
+    """把畫質參數（`"1080"` 等）轉成影格目標寬度；未知值回 1280。"""
+    key = str(quality or "").strip()
+    return FRAME_WIDTH_BY_QUALITY.get(key, DEFAULT_FRAME_WIDTH)
+
+
 class FrameExtractor:
     """Extract frames from video at specified timestamps"""
 
