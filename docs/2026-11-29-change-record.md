@@ -296,6 +296,12 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 - 警告：`ProcessingStatus.js` 有 3 個 eslint unused-var 警告（`useMemo`、`formatTimestamp`、`currentStepLabel`），不影響產物；但 `CI=true npm run build` 會因此失敗，另立 `docs/TODO.md` #18。
 - 限制：API 位址在建置時烘進 bundle，換後端需重新 build。
 
+### 4.20 清除 eslint 警告（`chore/clear-lint-warnings`，2026-11-30）
+
+- `ProcessingStatus.js` 移除未使用的 `useMemo`、`formatTimestamp()`、`PROCESSING_STEPS`、`getCurrentStepInfo()`、`currentStepLabel`；未使用 eslint-disable，UI 行為不變。
+- 新增 `ProcessingStatus.test.js` 3 項（完成、失敗、無 jobId）。
+- **驗證**：`CI=true npm run build` 成功（6 秒，警告視為錯誤的環境下可建置）；前端測試 17 passed；dev server 熱重載正常。
+
 ## 5. 驗收證據
 
 | 驗收項目 | 結果 |
@@ -373,6 +379,8 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 | Production build | `npm run build` → 20 秒、938 KB；3 個 eslint 警告（不影響產物） |
 | Production 產物 smoke test | `http.server:3001` → title／`#root`／標題正常；新 origin 下同步到 5 筆歷史（API 與 CORS 正常） |
 | `FRAME_JPEG_QUALITY=80` 實測 | 獨立 8002 實例：jNQ 1080p 平均 113.9 KB/張（q85 為 121.3 KB，−6%） |
+| CI build（警告視為錯誤） | `CI=true npm run build` 成功（6 秒，無警告） |
+| 前端測試 | 17 passed（新增 ProcessingStatus 3 項） |
 
 ## 6. 測試影片與結果
 

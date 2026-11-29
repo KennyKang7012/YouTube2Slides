@@ -24,7 +24,7 @@
 | ⬜ | 8 | Ollama 選模型的競態（送出舊 provider 的模型名） | P2 |
 | ⬜ | 9 | `/api/ai-providers` 把佔位字串視為已設定 | P3 |
 | ✅ | 10 | Production build 尚未乾淨重跑 | P3 |
-| ⬜ | 18 | 清理 eslint 未使用變數，讓 `CI=true` build 也能通過 | P3 |
+| ✅ | 18 | 清理 eslint 未使用變數，讓 `CI=true` build 也能通過 | P3 |
 | ⬜ | 11 | README 未記載 `/api/translate` 的 400 行為 | P3 |
 | ⬜ | 12 | 重試參數不可配置 | P3 |
 
@@ -172,7 +172,7 @@
 
 - **已完成**：
   - 後端 86 項離線測試：快取判斷、翻譯失敗語意、語言正規化、Whisper 沿用與命名。
-  - 前端 14 項 Jest 測試：純函式（`slideViewerKey`、預設設定、Ollama URL）＋元件互動（RTL：重置設定清 Whisper、取消確認不重置、選 Ollama 呼叫正確 URL、重整後頁碼重置、同結果重新渲染不重置）。
+  - 前端 17 項 Jest 測試：純函式（`slideViewerKey`、預設設定、Ollama URL）＋元件互動（RTL：重置設定清 Whisper、取消確認不重置、選 Ollama 呼叫正確 URL、重整後頁碼重置、同結果重新渲染不重置、ProcessingStatus 完成／失敗／無 jobId）。
 - **仍缺**：yt-dlp 下載、ffmpeg 截圖、Whisper 實際呼叫、快取分層的端到端流程；目前靠實跑與 playwright 驗證。
 - **建議**：外部程序用 `@pytest.mark.integration` 隔離，預設不跑；前端維持「元件互動用 RTL、跨頁流程用 playwright」的分工。
 
@@ -249,9 +249,10 @@
 - 舊 `.srt` 與 `.whisper.srt` 並存時，若使用者手動刪掉 sidecar，沿用會失效並重新轉錄。
 - `find_legacy_whisper_transcript()` 的語言名稱形式（`.Chinese.srt`）仍無 provider 資訊，沿用時無法驗證來源。
 
-### 18. 清理 eslint 未使用變數（讓 CI build 可用） — ⬜
+### 18. 清理 eslint 未使用變數（讓 CI build 可用） — ✅ 完成（`chore/clear-lint-warnings`）
 
-- **位置**：`frontend/src/components/ProcessingStatus.js`（`useMemo`、`formatTimestamp`、`currentStepLabel`）。
-- **問題**：`npm run build` 會過，但有 3 個警告；`CI=true npm run build` 會把警告視為錯誤而失敗，等於目前無法在 CI 建置。
-- **做法**：移除未使用的 import／變數（或實際使用它們），不要用 eslint-disable 掩蓋。
-- **驗證**：`CI=true npm run build` 成功；dev 頁面與 ProcessingStatus 進度顯示不受影響。
+- **做法**：`ProcessingStatus.js` 移除未使用的 `useMemo` import、`formatTimestamp()`、`PROCESSING_STEPS`、`getCurrentStepInfo()` 與 `currentStepLabel`（純死程式碼，未用 eslint-disable 掩蓋，也沒有改動 UI）。
+- **驗證**：
+  - `CI=true npm run build` **成功**（6 秒；警告視為錯誤的環境下也能建置）。
+  - 前端測試 **17 passed**：新增 `ProcessingStatus.test.js` 3 項（完成狀態、失敗狀態、無 jobId 不呼叫 API）。
+  - dev server 熱重載後頁面正常，進度顯示與訊息不受影響。
