@@ -11,6 +11,15 @@ YouTube2Slides 是一個將 YouTube 影片轉換為靜態可讀投影片的 Web 
 4. 生成 AI 影片大綱（可選）
 5. 在前端瀏覽器中展示投影片與字幕
 
+## 開發流程（每次修改都適用）
+
+1. **先開分支**：從最新 `main` 切新分支再改程式碼；不合併前不刪分支，合併後也保留。
+2. **先寫測試**：行為有變更時，先寫出會失敗的測試，再改到通過；純文件變更不強制。
+3. **改完必跑驗收**：`cd backend && uv run pytest -q` 必須全綠；只跑部分測試不算完成。
+4. **需要測試就寫**：新增或修改的行為若沒有對應測試，要補；無法自動化的（yt-dlp 下載、ffmpeg 截圖、Whisper、UI 互動）要實際跑一次，並在 PR 寫明操作步驟與結果。
+5. **文件同步**：`README.md`、`CLAUDE.md`、`CHANGELOG.md`、`docs/` 與 `docs/TODO.md` 的狀態要一起更新。
+6. **回報**：寫清楚哪些已實測、哪些是推測、哪些是已知限制；不可只說「完成」。
+
 ## Python 環境管理
 
 本專案使用 **uv** 作為 Python 套件管理工具：
@@ -193,6 +202,7 @@ cd backend && uv sync
 
 ## 文件索引
 
+- [docs/TODO.md](docs/TODO.md)：待辦追蹤清單（含狀態標示與驗證方式）
 - [CHANGELOG.md](CHANGELOG.md)：版本與 commit 變更紀錄
 - [docs/2026-11-29-change-record.md](docs/2026-11-29-change-record.md)：本次完整開發、驗收與已知問題紀錄
 - [docs/video_processing_cache.md](docs/video_processing_cache.md)
@@ -203,8 +213,9 @@ cd backend && uv sync
 ## 已知限制（2026-11-29）
 
 - 舊版結果沒有 `signature`、舊翻譯沒有 metadata：升級後第一次請求會完整重跑／重新翻譯一次。
-- Google Translate 429 現在會中止剩餘段落並標記 `partial`，不再靜默回原文；但 `translate_subtitle_segments()`（`translate_srt_file()` 使用，目前無 API 呼叫端）仍保留舊的靜默回原文行為。
-- `partial` 的結果會保留在歷史記錄中；下次同參數請求會重跑翻譯，但**修復前已寫入的舊結果沒有 `translation` 欄位**，仍會被當成完整快取命中，需 `force_retranslate` 或清除快取才會更新。
+- Google Translate 429 會中止剩餘段落並標記 `partial`，不再靜默回原文。舊的 `translate_subtitle_segments()` / `translate_srt_file()` 已刪除，Google 只剩 `translate_text()`（失敗拋錯）與 `batch_translate()`（回 `TranslationOutcome`）。
+- `partial` 的結果會保留在歷史記錄中；下次同參數請求會重跑翻譯。
+- 修正前的舊結果（沒有 `translation` 欄位）不再當成完整快取命中，會自動 partial 重跑翻譯一次；`TRANSLATION_META_VERSION` 已升到 2，版本 1 的翻譯 metadata 一律失效重翻。這是刻意的**一次性**成本。
 - 截圖最後受 `compress_frame(max_width=1280)` 限制，1080p 來源實際 frame 仍可能是 1280 寬。
 - Whisper 回傳的語言名稱（如 `Chinese`）直接當 `source_lang`；部分模型可能只轉部分繁體。
 - `/api/ai-providers` 仍會把 `.env` 佔位字串視為已設定。

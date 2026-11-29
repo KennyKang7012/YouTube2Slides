@@ -3,6 +3,29 @@
 本專案採用 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/) 的精神，日期格式為 `YYYY-MM-DD`。  
 完整驗收與重現紀錄見 [docs/2026-11-29-change-record.md](docs/2026-11-29-change-record.md)。
 
+## [2026-11-30]
+
+### Added
+
+- `docs/TODO.md`：待辦追蹤清單（13 項，含狀態標示、位置、驗證方式）。
+- `backend/tests/test_cache_decisions.py`：12 項快取判斷測試（完整命中、`partial`、舊結果、`force_retranslate`、metadata 版本）。
+- CLAUDE.md 新增「開發流程（每次修改都適用）」：先開分支、先寫測試、改完必跑 `uv run pytest -q`、文件與 TODO 同步。
+
+### Changed
+
+- `TRANSLATION_META_VERSION` 由 1 升到 2：版本 1 的翻譯 metadata 一律失效，升級後第一次請求會重翻一次。
+- 完整快取命中判斷集中到 `should_serve_full_cache()`；沒有 `translation` 欄位的舊結果不再被當完整快取命中，改走 partial 重跑翻譯。
+
+### Removed
+
+- `TranslationService.translate_subtitle_segments()`、`translate_srt_file()`：會吞錯且無 API 呼叫端的死路徑。
+
+### Commits
+
+| Commit | 分支 | 內容 |
+|---|---|---|
+| `26dcc34` | `fix/legacy-translation-cache` | 舊翻譯結果不再當完整快取、metadata 版本升級、移除死路徑、新增 12 項測試 |
+
 ## [2026-11-29]
 
 ### Added
