@@ -20,6 +20,7 @@
 
 ### Fixed
 
+- 影格寬度改依畫質輸出（360→640、480→854、720→1280、1080→1920），1080p 不再被壓到 1280 寬；來源較窄時不放大。1080p 的 storage 約為 1.82 倍（503 張實測 1.21 GB → 2.21 GB，量測見 `docs/TODO.md` #4）。
 - 切換歷史結果時 `currentSlide` 停在上一支影片的位置：`SlideViewer` 改用 `slideViewerKey()` 重新掛載。
 - 「重置設定」未清 `useAiTranscription`／`whisperProvider`／`whisperApiKey`。
 - `VideoInput.js` 取得 Ollama 模型清單硬寫 `http://localhost:8000`，改為跟隨 `REACT_APP_API_URL`。
@@ -54,6 +55,7 @@
 | `6729b16` | `fix/whisper-srt-suffix` | Whisper 字幕改 `.whisper.srt`（A-lite）、避免覆寫 YouTube 字幕、新增 7 項測試 |
 | `d4a2470` | `fix/frontend-slide-reset-and-ollama-url` | 切換結果重置頁碼、重置設定清 Whisper、Ollama URL 跟隨設定、新增 9 項前端測試 |
 | `89e0a2f` | `test/frontend-component-tests` | 加入 RTL 元件測試 5 項（重置設定、取消確認、Ollama URL、頁碼重置） |
+| `907c1c5` | `fix/frame-width-by-quality` | 影格寬度依畫質輸出、1080p 真正 1920 寬、附 storage 量測 |
 
 ## [2026-11-29]
 

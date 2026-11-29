@@ -196,6 +196,8 @@ resolution_map = {
 
 即使下載到 1080p，`frame_extractor.compress_frame()` 的最終 `max_width=1280` 仍會把畫面縮到 1280 寬（16:9 為 1280×720）。這是壓縮階段的上限，不是 `resolution_map` 的問題；若要真正的 1080 截圖，需調整 `compress_frame` 的 `max_width` 或依畫質傳入。
 
+> 後續（2026-11-30）：已改為依畫質傳入寬度（1080→1920），量測與風險見 `docs/TODO.md` #4 與 `docs/2026-11-29-change-record.md` 4.18。
+
 **連帶調整：影片容器不一定是 `.mp4`**
 
 預設 client 的 `bestvideo+bestaudio` 可能合併成 `.webm`（AV1）或 `.mkv`。因此 `download_video()` 改用 `{video_id}.%(ext)s` 輸出模板，下載後以 `glob` 取實際產生的檔案；`DELETE /api/video/{video_id}` 也改為刪除 `.mp4/.webm/.mkv`。這段全部使用 `pathlib.Path`，Windows 與 macOS 皆可運作。

@@ -216,7 +216,7 @@ cd backend && uv sync
 - Google Translate 429 會中止剩餘段落並標記 `partial`，不再靜默回原文。舊的 `translate_subtitle_segments()` / `translate_srt_file()` 已刪除，Google 只剩 `translate_text()`（失敗拋錯）與 `batch_translate()`（回 `TranslationOutcome`）。
 - `partial` 的結果會保留在歷史記錄中；下次同參數請求會重跑翻譯。
 - 修正前的舊結果（沒有 `translation` 欄位）不再當成完整快取命中，會自動 partial 重跑翻譯一次；`TRANSLATION_META_VERSION` 已升到 2，版本 1 的翻譯 metadata 一律失效重翻。這是刻意的**一次性**成本。
-- 截圖最後受 `compress_frame(max_width=1280)` 限制，1080p 來源實際 frame 仍可能是 1280 寬。
+- 影格寬度依畫質輸出：`resolve_frame_width()`（360→640、480→854、720→1280、1080→1920），來源較窄時不放大。1080p 的 storage 約為 1280 寬的 1.82 倍（503 張實測 1.21 GB → 2.21 GB）。修正前的 1080p 結果仍是舊 1280 寬影格，需 `force_retranslate` 或清除快取才會重生。
 - Whisper 語言名稱已正規化為 ISO 639-1（`Chinese` → `zh`），字幕檔為 `{video}.zh.srt`；Google 來源把 `zh` 映射為 `zh-CN`（`deep_translator` 不接受裸 `zh`）。若來源其實是繁體，Google 可能先繁→簡再翻回，用詞可能走樣（未觀測到）。
 - Whisper 轉錄會寫 sidecar `{video}.{lang}.whisper.json`，`find_reusable_whisper_transcript()` 只沿用「有標記且 provider 相符」的檔案，否則退回舊命名偵測或重新轉錄。
 - Whisper 字幕存為 `{video}.{lang}.whisper.srt`（A-lite），與 YouTube 的 `{video}.{lang}.srt` 並存、不再互相覆寫；舊命名檔案保留，沿用時優先 `.whisper.srt`。副作用：同語言會有兩份字幕檔（KB 級）；`DELETE /api/video/{id}` 會一併清理。

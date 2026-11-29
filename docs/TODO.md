@@ -17,7 +17,7 @@
 | ⏸ | 15 | 原始字幕套 OpenCC 另存（L3） | P2 |
 | ✅ | 16 | 代碼形式的 Whisper 字幕不自動沿用 | P2 |
 | ✅ | 17 | Whisper 輸出與 YouTube 字幕同名覆寫（`.en.srt`） | P1 |
-| ⬜ | 4 | `compress_frame` 固定 1280 寬上限 | P2 |
+| ✅ | 4 | `compress_frame` 固定 1280 寬上限 | P2 |
 | ✅ | 5 | 切換歷史結果時 `currentSlide` 不重置 | P2 |
 | ✅ | 6 | 「重置設定」漏清 Whisper 三欄 | P2 |
 | ✅ | 7 | Ollama 模型清單硬寫 `localhost:8000` | P2 |
@@ -90,13 +90,24 @@
 
 ## P2
 
-### 4. `compress_frame` 固定 1280 寬上限 — ⬜
+### 4. `compress_frame` 依畫質輸出寬度 — ✅ 完成（`fix/frame-width-by-quality`）
 
-- **位置**：`backend/services/frame_extractor.py:181`（`max_width: int = 1280`）；`backend/app.py:980` 呼叫時未傳寬度。
-- **問題**：選 1080p 時，下載與 FrameExtractor 都是 1920×1080，但 App 內實際 frame 是 1280×720。
-- **做法**：依 quality 傳入目標寬（1080→1920、720→1280、480→854、360→640）。
-- **風險**：storage 佔用與載入時間上升（503 張 1920 寬約 2.25 倍像素）；需決定是否只在 1080p 放寬。
-- **驗證**：處理後讀 `frame_*.jpg` 尺寸；比對 ZIP 內容。
+- **做法**：`frame_extractor.py` 新增 `FRAME_WIDTH_BY_QUALITY`（360→640、480→854、720→1280、1080→1920）與 `resolve_frame_width()`；`app.py` 依 `request.quality` 傳入 `max_width`。JPEG 品質維持 q85；**不放大**（來源較窄時保留原寬）。
+- **量測方法**：`mNNs0mKMlF4.webm`（1920×1080、959.6s），在 5%–95% 之間等距抽 20 個時間點 → ffmpeg 抽原生 PNG → Pillow LANCZOS 縮放 → `JPEG(quality=q, optimize=True)`。
+
+| 設定 | 平均/張 | 最小 | 最大 | 503 張總計 | 相對倍數 |
+|---|---:|---:|---:|---:|---:|
+| 1280 @ q85（修正前） | 123.5 KB | 59.5 KB | 216.7 KB | 1.21 GB | ×1.00 |
+| **1920 @ q85（採用）** | 225.3 KB | 114.3 KB | 394.1 KB | 2.21 GB | **×1.82** |
+| 1920 @ q80（替代方案） | 195.7 KB | 98.4 KB | 341.9 KB | 1.92 GB | ×1.59 |
+
+- **對照現況**：`storage/` 總計 521 MB（frames 165 MB、videos 355 MB）。503 張的 1080p 影片若全部輸出 1920 寬，約 2.2 GB。
+- **真實驗證**：jNQ（`jNQXAC9IVRw`）以 1080p 處理，實際下載為 **1440×1080**（該片源的 1080p 格式寬度只有 1440），輸出 `1440×1080`、平均 121.3 KB → 證明不會放大。
+- **過程中抓到的 bug**：`app.py` 以實例呼叫 `frame_extractor.resolve_frame_width()`，函式其實在模組層 → `AttributeError`、job failed。改為 `from ... import resolve_frame_width` 後通過；單元測試只驗函式本身，沒有覆蓋 wiring，這是測試缺口。
+- **風險**：
+  - storage ×1.82（1080p）。在意空間可改 1920 @ q80（×1.59）或維持 720p。
+  - 修正前的 1080p 結果沿用的是舊 1280 寬影格，需 `force_retranslate` 或清除快取才會重生。
+  - 不是所有「1080p」來源都是 1920 寬（例如 jNQ 只有 1440）；寬度上限是上限，不是保證。
 
 ### 5. 切換歷史結果時 `currentSlide` 不重置 — ✅ 完成（`d4a2470`）
 

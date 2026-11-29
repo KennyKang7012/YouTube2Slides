@@ -75,7 +75,7 @@
 - `backend/services/frame_extractor.py`：`resolution_map` 補 `"1080": 1080`。
 - 實測下載：來源 1920×1080，下載結果 `1920×1080 .webm`、42,576,500 bytes。
 - 實測 frame：`1920×1080`。
-- **仍未解**：`compress_frame(max_width=1280)` 會在壓縮階段把實際 App frame 縮到 1280 寬（16:9 為 1280×720）。
+- ~~**仍未解**：`compress_frame(max_width=1280)` 會在壓縮階段把實際 App frame 縮到 1280 寬（16:9 為 1280×720）。~~ 已於 2026-11-30 修正，見 [4.18](#418-影格寬度依畫質輸出fixframe-width-by-quality2026-11-30)。
 
 ### 4.3 Whisper 422
 
@@ -272,6 +272,21 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
   - `SlideViewer`：重新掛載後頁碼回到第 1 張；同一份結果重新渲染不重置。
 - 全套前端測試 14 項、後端 86 項。
 
+### 4.18 影格寬度依畫質輸出（`fix/frame-width-by-quality`，2026-11-30）
+
+- `frame_extractor.py` 新增 `FRAME_WIDTH_BY_QUALITY`（360→640、480→854、720→1280、1080→1920）與 `resolve_frame_width()`；`app.py` 依 `request.quality` 傳入 `max_width`。JPEG 品質維持 q85，來源較窄時不放大。
+- **量測**（`mNNs0mKMlF4.webm`，1920×1080、959.6s，20 個等距取樣，5%–95%）：
+
+| 設定 | 平均/張 | 最小 | 最大 | 503 張總計 | 相對倍數 |
+|---|---:|---:|---:|---:|---:|
+| 1280 @ q85（修正前） | 123.5 KB | 59.5 KB | 216.7 KB | 1.21 GB | ×1.00 |
+| 1920 @ q85（採用） | 225.3 KB | 114.3 KB | 394.1 KB | 2.21 GB | ×1.82 |
+| 1920 @ q80（替代） | 195.7 KB | 98.4 KB | 341.9 KB | 1.92 GB | ×1.59 |
+
+  方法：ffmpeg 抽原生 PNG → Pillow LANCZOS 縮放 → `JPEG(quality=q, optimize=True)`。現況 `storage/` 為 521 MB（frames 165 MB、videos 355 MB）。
+- **真實驗證**：jNQ 以 1080p 處理，實際下載 1440×1080（片源限制），輸出 1440×1080、平均 121.3 KB，證明不放大。
+- **驗收抓到 wiring bug**：`app.py` 原本以實例呼叫 `frame_extractor.resolve_frame_width()`，造成 `AttributeError`、job failed；改為直接 import 後通過。單元測試未覆蓋 wiring，屬於測試缺口。
+
 ## 5. 驗收證據
 
 | 驗收項目 | 結果 |
@@ -343,6 +358,9 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 | 切換結果重置頁碼（真實 UI） | mNNs 503 張停在第 11 張 → 切到 jNQ → 顯示 `1/6`，主圖 `naturalWidth > 0` |
 | 重置設定清 Whisper（真實 UI） | 勾選＋Groq＋金鑰 → 重置並確認 → 勾選為 false、`.ai-config-section` 消失；再展開為 `openai`／空金鑰 |
 | Ollama URL（真實 UI） | 選 Ollama 時請求 `http://localhost:8000/api/ollama/models`、200、5 個模型 |
+| 影格寬度映射 | 單元測試：360/480/720/1080 → 640/854/1280/1920；未知值回 1280；不放大 |
+| 1080p 實際輸出 | jNQ 1080p 下載為 1440×1080（片源寬度限制），輸出 1440×1080、平均 121.3 KB |
+| 量測（20 取樣） | 1280 q85 = 123.5 KB/張（1.21 GB/503 張）；1920 q85 = 225.3 KB（2.21 GB，×1.82）；1920 q80 = 195.7 KB（1.92 GB，×1.59） |
 
 ## 6. 測試影片與結果
 
@@ -354,7 +372,7 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 | `3ZVWhFI5bpw`（AI 終端 herdr） | 684s | 1080p / zh-TW / Groq Whisper + deepseek | 294 張、353.3 秒；部分簡體殘留 |
 | `mNNs0mKMlF4`（Claude 記憶系統） | 960s | 1080p / zh-TW / Groq Whisper + OpenAI gpt-6-sol medium | 503 張、506.6 秒、大綱 1684 字；0 個簡體殘留 |
 
-實際 App frame 多為 1280×720（`compress_frame` 上限）；下載與 FrameExtractor 本身可到 1920×1080。
+實際 App frame 多為 1280×720（`compress_frame` 上限；此限制已於 4.18 修正，之後 1080p 會輸出原生寬度）；下載與 FrameExtractor 本身可到 1920×1080。
 
 ## 7. 已知問題與待辦
 
@@ -363,7 +381,7 @@ PR #7 之後仍有一個漏洞：修正前產生的結果沒有 `translation` �
 | 舊結果無 signature／舊翻譯無 metadata | 升級後第一次需完整重跑／重翻 | 已提供相容 fallback；可接受一次性成本 |
 | 舊翻譯 metadata 一次性失效 | 升級後第一次請求會重翻，舊 `*.translated.srt` 被覆寫 | 已於 `fix/legacy-translation-cache` 處理；屬刻意成本 |
 | `partial` 會覆寫既有翻譯快取 | 先前成功的 `*.translated.srt` 被部分結果取代、metadata 刪除 | 刻意行為；需重跑翻譯才能恢復 |
-| `compress_frame(max_width=1280)` | 1080 截圖仍是 1280 寬 | 依畫質傳入寬度或取消上限 |
+| ~~`compress_frame(max_width=1280)`~~ | 1080 截圖仍是 1280 寬 | ✅ 已修正（4.18）：依畫質傳入寬度 |
 | Whisper 語言名稱（Chinese） | 部分模型只轉部分繁體 | 正規化語言代碼、OpenCC 確定性轉換 |
 | `/api/ai-providers` 佔位字串誤判 | 顯示已設定但實際無效 | 驗證金鑰格式或排除範例值 |
 | 重置設定未清 Whisper 狀態 | 舊金鑰/勾選可能被重新儲存 | 補齊 reset 欄位 |
