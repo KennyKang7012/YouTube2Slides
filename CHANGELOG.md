@@ -21,7 +21,8 @@
 
 ### Changed
 
-- Production build 已驗證：`npm run build` 20 秒、938 KB，產物可正常載入並呼叫 API（新 origin 下同步到 5 筆歷史）。仍有 3 個 eslint 未使用變數警告，`CI=true npm run build` 會失敗，列為 `docs/TODO.md` #18。
+- Production build 已驗證：`npm run build` 20 秒、938 KB，產物可正常載入並呼叫 API（新 origin 下同步到 5 筆歷史）。
+- 清除 `ProcessingStatus.js` 的 eslint 未使用變數（`useMemo`、`formatTimestamp`、`PROCESSING_STEPS`、`currentStepLabel`）；`CI=true npm run build` 現在可通過。新增 `ProcessingStatus.test.js` 3 項，前端測試 17 passed。
 
 ### Fixed
 

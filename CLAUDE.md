@@ -246,6 +246,7 @@ cd frontend
 CI=true npx react-scripts test --watchAll=false
 ```
 
-- 目前涵蓋：純函式（`slideViewerKey()`、`getDefaultSettings()`、Ollama URL）＋元件互動（RTL：重置設定、取消確認、Ollama 清單請求、頁碼重置）。
+- 目前涵蓋：純函式（`slideViewerKey()`、`getDefaultSettings()`、Ollama URL）＋元件互動（RTL：重置設定、取消確認、Ollama 清單請求、頁碼重置、ProcessingStatus 完成／失敗／無 jobId），共 17 項。
+- Production build 已驗證（`npm run build` 20 秒、938 KB；產物可載入並呼叫 API）。`CI=true npm run build` 也可通過；`REACT_APP_API_URL` 在建置時烘進 bundle，換後端要重新 build。
 - `src/setupTests.js` 載入 jest-dom 並補 `Element.scrollTo` stub；`package.json` 的 `jest.transformIgnorePatterns` 必須保留，否則 axios 1.x ESM 會讓測試爆掉。
 - 影像層（截圖、下載、跨頁導航）仍需用瀏覽器（playwright-cli）實測。
