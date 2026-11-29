@@ -10,7 +10,7 @@
 3. 新增 Ollama 雲端模型政策（`OLLAMA_CLOUD_ONLY`、`OLLAMA_DEFAULT_MODEL`）。
 4. OpenAI 改用 **Responses API**，支援 `gpt-6-sol`、`reasoning_effort`、自由輸入模型與環境預設。
 5. 多語翻譯、Whisper、UI 金鑰/`.env` 優先順序、快取行為的實測。
-6. 文件盤點與更新，新增 `CHANGELOG.md` 與本紀錄。
+6. 文件盤點與更新，新增 `CHANGELOG.md` 與本紀錄；README 補上 uv 手動啟動與驗證步驟。
 
 ## 2. 分支與 commit
 
@@ -90,7 +90,23 @@
 - `VideoInput.js`：選 Ollama 時等 `/api/ollama/models` 回傳後選第一個實際模型；若已儲存模型不在清單中會自動替換。
 - 實測 `/api/ollama/models`：5 個雲端模型，`qwen3-embedding` 不出現。
 
-### 4.6 OpenAI Responses API
+### 4.6 啟動腳本（Windows / macOS）
+
+- `setup_and_start.bat`：
+  - Python 版本提示改為 3.11+。
+  - ffmpeg 由「選用」改為必要，缺少時直接提示安裝。
+  - 不論 `.venv` 是否存在，**每次啟動都執行 `uv sync`**。
+- `start.sh`：
+  - 啟動前 `cd` 到腳本所在目錄。
+  - 補 ffmpeg 必要檢查、uv 官方安裝指令。
+  - 每次啟動執行 `uv sync`；`npm install` 失敗會中止。
+- `setup_and_start.py`：
+  - 啟動時 `chdir` 到專案根目錄。
+  - Python 版本提示改為 3.11+；若腳本本身低於 3.11 會提示後端仍由 uv 使用 3.11。
+  - 既有 `.venv` 會執行 `uv sync --no-install-project` 更新依賴。
+- README/CLAUDE 補上 Windows／macOS 一鍵腳本入口與手動 uv 指令。
+
+### 4.7 OpenAI Responses API
 
 - `backend/services/openai_config.py`：
   - 預設模型 `gpt-6-sol`，可用 `OPENAI_DEFAULT_MODEL` 覆寫。
@@ -112,6 +128,9 @@
 |---|---|
 | 後端 `py_compile` / import | PASS |
 | 前端 dev compile | PASS |
+| `bash -n start.sh` | PASS |
+| `python -m py_compile setup_and_start.py` | PASS |
+| `setup_and_start.bat` | 靜態檢視；未實際啟動，避免與現有服務衝突 |
 | OpenAI Responses 實呼（`.env` key） | `gpt-6-sol` + medium 回 `OK` |
 | OpenAI 完整 UI 流程 | 503 張、506.6 秒、大綱 1684 字 |
 | OpenAI 繁體檢查 | 503 段；只屬於簡體的字元殘留 **0** |
@@ -158,6 +177,13 @@
 ## 8. 重現方式
 
 ### 啟動
+
+一鍵腳本：
+
+- Windows：雙擊 `setup_and_start.bat`
+- macOS / Linux：`./start.sh` 或 `python3 setup_and_start.py`
+
+手動：
 
 ```bash
 cd backend && uv sync && uv run python app.py

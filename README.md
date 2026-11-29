@@ -114,8 +114,8 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（Ollama 除外，模�
 
 
 此腳本會自動完成:
-- ✅ 檢查 Python / Node.js / ffmpeg / uv
-- ✅ 建立 Python 虛擬環境 & 安裝所需依賴
+- ✅ 檢查 Python 3.11+ / Node.js / ffmpeg / uv
+- ✅ 建立 Python 虛擬環境，**每次啟動都執行 `uv sync`** 更新依賴
 - ✅ 啟動前後端服務器(port 8000;port 3000)
 - ✅ 自動開啟瀏覽器
 
@@ -139,10 +139,68 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（Ollama 除外，模�
    ```
 
 #### ▶️ 啟動步驟
-進入專案根目錄後執行:
+進入專案根目錄後執行任一：
 ```bash
+./start.sh
+# 或
 python3 setup_and_start.py
 ```
+
+兩者都會檢查 ffmpeg、執行 `uv sync`，再啟動前後端。
+
+---
+
+## 🧰 手動啟動（uv，開發者）
+
+後端使用 **uv** 管理 Python 3.11 環境；`backend/.python-version` 指定 Python 版本，`backend/pyproject.toml` 與 `backend/uv.lock` 鎖定依賴。
+
+### 一鍵腳本
+
+| 平台 | 指令 |
+|---|---|
+| Windows | 雙擊 `setup_and_start.bat` |
+| macOS / Linux | `./start.sh` 或 `python3 setup_and_start.py` |
+
+| 腳本 | 實際行為 |
+|---|---|
+| `setup_and_start.bat` | 檢查 Python 3.11+ / Node / ffmpeg / uv；**每次啟動執行 `uv sync`**；在兩個新視窗啟動前後端 |
+| `start.sh` | 切到專案根目錄；檢查 uv / Node / ffmpeg；**每次執行 `uv sync`**；缺少 `node_modules` 時 `npm install`；日誌寫入 `backend.log` / `frontend.log` |
+| `setup_and_start.py` | 跨平台；自動切到專案根目錄、檢查/安裝依賴、`uv venv` / `uv sync`、啟動前後端 |
+
+- **ffmpeg 是必要項目**，缺少時腳本會停止並提示安裝方式。
+- 後端由 uv 依 `backend/.python-version` 使用 Python 3.11；依賴由 `backend/uv.lock` 鎖定。
+- Windows 可直接雙擊 `.bat`；macOS/Linux 建議 `chmod +x start.sh` 後執行 `./start.sh`。
+
+### 後端
+
+```bash
+cd backend
+uv sync                    # 建立/更新 .venv 與依賴
+uv run python app.py       # FastAPI，http://localhost:8000
+# 或：uv run uvicorn app:app --reload --host 0.0.0.0 --port 8000
+```
+
+- 必須在 `backend/` 目錄執行，程式使用 `../storage` 相對路徑。
+- API 文件：http://localhost:8000/docs
+- 新增套件使用 `uv add <package>`；同步依賴使用 `uv sync`。
+
+### 前端
+
+```bash
+cd frontend
+npm install                # 首次執行
+npm start                  # http://localhost:3000
+```
+
+### 驗證
+
+```bash
+cd backend
+uv --version
+uv run python -c "import fastapi, yt_dlp; print('deps ok')"
+```
+
+`setup_and_start.bat` / `setup_and_start.py` 會自動執行 `uv venv`、`uv sync`、`uv run uvicorn`；上面的手動流程適合開發與除錯。
 
 ## API 端點
 
@@ -199,6 +257,8 @@ YouTube2Slides/
 ├── backend/
 │   ├── app.py                      # FastAPI 主應用
 │   ├── pyproject.toml              # uv 專案設定檔
+│   ├── uv.lock                     # uv 依賴鎖定
+│   ├── .python-version             # Python 3.11
 │   ├── services/
 │   │   ├── youtube.py              # YouTube 影片下載 (yt-dlp)
 │   │   ├── subtitle.py             # 字幕解析、合併、時間軸處理
@@ -240,7 +300,8 @@ YouTube2Slides/
 │   └── results/
 │       └── {video_id}_{quality}.json   # 歷史記錄來源
 ├── setup_and_start.bat             # Windows 自動啟動腳本
-├── setup_and_start.py              # macOS/Linux 自動啟動腳本
+├── setup_and_start.py              # 跨平台自動啟動腳本（Windows/macOS/Linux）
+├── start.sh                        # macOS/Linux 啟動腳本
 ├── CLAUDE.md                       # Claude Code 專案說明
 └── README.md
 ```

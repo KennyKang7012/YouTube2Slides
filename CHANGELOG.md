@@ -14,6 +14,7 @@
 - Ollama 雲端模型政策：`OLLAMA_CLOUD_ONLY`、`OLLAMA_DEFAULT_MODEL`、`OLLAMA_BASE_URL`。
 - `backend/services/openai_config.py`、`backend/services/ollama_config.py`。
 - `CHANGELOG.md`、`docs/2026-11-29-change-record.md`。
+- README 補上 uv 手動啟動、驗證與 `.python-version` / `uv.lock` 說明。
 - `.gitignore` 忽略 `.playwright-cli/`、`playwright-report/`、`test-results/`。
 
 ### Changed
@@ -24,7 +25,9 @@
 - 1080p 截圖解析度 map 補上 `1080`；但最終仍受 `compress_frame(max_width=1280)` 限制。
 - 投影片導覽按鈕改為綁定圖片中心，不再隨字幕高度跳動。
 - Ollama 模型清單會排除 embedding 模型；`gemma4:31b-cloud` 等 tag 含 `cloud` 的模型視為雲端模型。
-- 文件同步：storage 結構、yt-dlp client 順序、OpenAI Responses API、Ollama 設定、已知限制。
+- 啟動腳本統一每次執行 `uv sync`：`setup_and_start.bat`、`start.sh`、`setup_and_start.py`。
+- `start.sh` 補上 ffmpeg 檢查、uv 官方安裝指令、`npm install` 失敗處理；Windows `.bat` 將 ffmpeg 列為必要。
+- 文件同步：storage 結構、yt-dlp client 順序、OpenAI Responses API、Ollama 設定、啟動腳本、已知限制。
 
 ### Fixed
 
