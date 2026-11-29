@@ -7,6 +7,7 @@ import requests
 from typing import List, Dict, Optional
 from enum import Enum
 
+from services.ai_keys import is_configured_key
 from services.ollama_config import filter_models, resolve_model
 from services.openai_config import default_openai_model, normalize_reasoning_effort
 
@@ -315,13 +316,16 @@ class AIOutlineService:
             return []
 
     def get_available_providers(self) -> List[str]:
-        """Get list of configured AI providers"""
+        """Get list of configured AI providers.
+
+        `.env.example` 的佔位字串不算已設定（見 `services/ai_keys.py`）。
+        """
         providers = []
-        if self.openai_api_key:
+        if is_configured_key(self.openai_api_key, "openai"):
             providers.append("openai")
-        if self.claude_api_key:
+        if is_configured_key(self.claude_api_key, "claude"):
             providers.append("claude")
-        if self.gemini_api_key:
+        if is_configured_key(self.gemini_api_key, "gemini"):
             providers.append("gemini")
 
         # Ollama is available only when at least one allowed model exists
