@@ -192,7 +192,7 @@ storage/                          # gitignored，由後端管理
 - 重試策略：暫時性錯誤重試 3 次（退避 1s、2s）；`429`／`quota`／`rate limit`／`401`／`403`／金鑰未設定等判為永久性錯誤，**不重試**且中止剩餘批次（`aborted=True`），避免對額度已耗盡的服務連續請求。
 - provider 回傳數量不符 → 視為批次失敗（重試）；刪除 `_translate_with_openai/claude/gemini/ollama` 內四份重複的靜默回填。
 - `app.py`：`translate_subtitle_texts()` 回傳 `(texts, provider, translation_info)`；`partial` 時
-  - 結果 JSON 寫入 `translation`（`status`、`untranslated_count`、`untranslated_indices`、`failed_batches`、`aborted`、`error`）
+  - 結果 JSON 寫入 `translation`（`status`、`untranslated_count`、`untranslated_indices`、`failed_batches`、`aborted`、`error`）；`failed_batches` 只計算真的發出請求的批次，永久性錯誤後補記的「跳過」範圍不列入
   - 刪除 `*.translated.meta.json`，下次請求會重新翻譯
   - job 歷程顯示「字幕翻譯部分失敗：N 段保留原文」
   - 完整結果快取不再把 `translation.status == "partial"` 當命中
@@ -244,6 +244,11 @@ storage/                          # gitignored，由後端管理
 | 部分失敗標記 | 失敗批次保留原文、`untranslated_indices` 正確、成功批次不受影響 |
 | `partial` 不進快取 | `is_partial_translation()` 為真時跳過完整快取命中；翻譯 metadata 被刪除 |
 | `POST /api/translate` | Google 失敗時改回 400（不再回傳原文）；前端無呼叫端 |
+| 真實 E2E：無效 OpenAI key | `jNQXAC9IVRw`（480p）job 完成；`translation.status=partial`、`untranslated_count=6`、`failed_batches=1`、`aborted=true`；job 歷程出現「AI 翻譯有 6 段失敗，保留原文」 |
+| 真實 E2E：partial 不被當快取 | 同參數第二次請求 `cache.mode` 仍為 `partial`，server log 出現 `skipping full cache hit so translation can be retried` |
+| 真實 E2E：不寫成功 metadata | `storage/subtitles/` 只有 `jNQXAC9IVRw.zh-TW.translated.srt`，沒有 `.translated.meta.json` |
+| 真實 E2E：UI 警告 | `SlideViewer` 顯示「⚠️ 翻譯未完成：6 段保留原文（openai）｜額度或金鑰問題，已停止重試｜未寫入翻譯快取，下次會重試」 |
+| 前端熱重載 | dev server 未重啟（pid 22424，16:45 啟動）；bundle 已包含 `translation-warning` 與新 JSX |
 
 ## 6. 測試影片與結果
 

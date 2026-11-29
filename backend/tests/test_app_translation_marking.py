@@ -69,6 +69,27 @@ def test_ai_partial_marks_untranslated_and_warns(monkeypatch, request_, job_id):
     assert any("保留原文" in message for message in messages(job_id))
 
 
+def test_partial_info_counts_only_attempted_batches(monkeypatch, request_, job_id):
+    """永久性錯誤後補記的「跳過」範圍不應算成失敗批次。"""
+    outcome = TranslationOutcome(
+        texts=["a", "b", "c"],
+        failures=[
+            BatchFailure(batch_index=1, start=0, end=1, attempts=1, error="401"),
+            BatchFailure(batch_index=2, start=1, end=3, attempts=0, error="skipped"),
+        ],
+        aborted=True,
+    )
+    monkeypatch.setattr(
+        app_module.ai_translator, "translate_batch", lambda *args, **kwargs: outcome
+    )
+
+    _, _, info = app_module.translate_subtitle_texts(["a", "b", "c"], "en", request_, job_id)
+
+    assert info["failed_batches"] == 1
+    assert info["untranslated_count"] == 3
+    assert info["aborted"] is True
+
+
 def test_ai_exception_falls_back_to_google_even_if_google_partially_fails(
     monkeypatch, request_, job_id
 ):

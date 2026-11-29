@@ -253,7 +253,8 @@ def translation_info_from_outcome(outcome, provider: str) -> dict:
         "status": "partial",
         "untranslated_count": outcome.untranslated_count,
         "untranslated_indices": outcome.untranslated_indices,
-        "failed_batches": len(outcome.failures),
+        # 只計算真的發出請求的批次；永久性錯誤後補記的「跳過」範圍不算。
+        "failed_batches": sum(1 for failure in outcome.failures if failure.attempts > 0),
         "aborted": outcome.aborted,
         "error": outcome.failures[0].error if outcome.failures else None,
     }
