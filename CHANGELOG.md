@@ -3,6 +3,18 @@
 本專案採用 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/) 的精神，日期格式為 `YYYY-MM-DD`。  
 完整驗收與重現紀錄見 [docs/2026-11-29-change-record.md](docs/2026-11-29-change-record.md)。
 
+## [2026-12-13]
+
+### Fixed
+
+- 字幕以 `dangerouslySetInnerHTML` 渲染（R1 XSS）：`SlideViewer.js` 改為純文字節點，避免 YouTube／Whisper／AI 字幕中的 HTML 被執行；`.subtitle-box p` 加 `white-space: pre-wrap` 保留換行。新增 jest 回歸測試（`<img onerror>`、`<script>`）。
+- `POST /api/video/info`、`POST /api/video/process` 的 `url` 未驗證（R2 SSRF）：新增 YouTube host 白名單（`backend/models/schemas.py`），只接受 http(s) 的 `youtube.com`／子網域與 `youtu.be`，拒絕 `file://`、內網與其他網域；新增 18 項 pytest。
+
+### Tests
+
+- 後端 **178 passed**（新增 `tests/test_url_validation.py` 18 項）。
+- 前端 **21 passed**（新增 XSS 回歸測試 1 項）。
+
 ## [2026-11-30]
 
 ### Added

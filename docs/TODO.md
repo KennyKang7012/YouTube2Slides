@@ -1,6 +1,6 @@
 # 待辦追蹤（TODO）
 
-最後更新：2026-11-30
+最後更新：2026-12-13
 維護方式：完成一項就把狀態改為 ✅，並補上 commit／PR；**不要刪除已完成項目**，保留追蹤歷史。
 
 狀態：✅ 已完成 ／ 🔄 進行中 ／ ⏸ 需決策 ／ ⬜ 待辦
@@ -27,6 +27,8 @@
 | ✅ | 18 | 清理 eslint 未使用變數，讓 `CI=true` build 也能通過 | P3 |
 | ✅ | 11 | README 未記載 `/api/translate` 的 400 行為 | P3 |
 | ✅ | 12 | 重試參數不可配置 | P3 |
+| ✅ | 19 | 字幕 XSS：`dangerouslySetInnerHTML`（R1） | P0 |
+| ✅ | 20 | yt-dlp URL 白名單／SSRF（R2） | P0 |
 
 ---
 
@@ -265,3 +267,20 @@
   - `CI=true npm run build` **成功**（6 秒；警告視為錯誤的環境下也能建置）。
   - 前端測試 **17 passed**：新增 `ProcessingStatus.test.js` 3 項（完成狀態、失敗狀態、無 jobId 不呼叫 API）。
   - dev server 熱重載後頁面正常，進度顯示與訊息不受影響。
+
+### 19. 字幕 XSS：`dangerouslySetInnerHTML`（R1） — ✅ 完成（`fix/review-high-risk`）
+
+- **位置**：`frontend/src/components/SlideViewer.js:308-319`
+- **問題**：原文／翻譯字幕以 `dangerouslySetInnerHTML` 插入 DOM；字幕來源（YouTube 手動字幕、Whisper、AI 翻譯）皆不可信，可執行任意 HTML／事件屬性。
+- **做法**：改為 React 文字節點 `{frame.subtitle}`／`{frame.subtitle_translated}`；`.subtitle-box p` 加 `white-space: pre-wrap` 保留換行。
+- **驗證**：`SlideViewer.test.js` 新增 `<img onerror>`／`<script>` 回歸測試；前端 **21 passed**。
+- **來源**：`docs/Review.md` R1（PR #22）。
+
+### 20. yt-dlp URL 白名單／SSRF（R2） — ✅ 完成（`fix/review-high-risk`）
+
+- **位置**：`backend/models/schemas.py`
+- **問題**：`url` 是裸字串，直接餵給 `yt_dlp.extract_info()`；實測任意 http(s) 內網 URL 會被 generic extractor 抓取。
+- **做法**：新增 `validate_youtube_url()`，只接受 http(s) 的 `youtube.com`／子網域與 `youtu.be`；套用到 `VideoInfoRequest` 與 `ProcessVideoRequest` 的 `field_validator`；移除未使用的 `HttpUrl` import。
+- **驗證**：`tests/test_url_validation.py` 18 項（合法／非法 host、scheme、userinfo 繞過）；後端 **178 passed**。
+- **限制**：合法 YouTube URL 仍會連外；白名單只擋非 YouTube 目標，不是完整網路隔離。
+- **來源**：`docs/Review.md` R2（PR #22）。
