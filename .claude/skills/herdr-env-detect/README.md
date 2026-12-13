@@ -13,7 +13,7 @@
 
 ## 需求
 
-- Bash 版本：Bash 3.2+（Git Bash、WSL、macOS、Linux）。
+- Bash 版本：Bash 3.2+（Git Bash、macOS、Linux）。WSL 不繼承 Windows 的 `HC_*`／`HERDR_*`；Windows 請用 PowerShell 版或 Git Bash。
 - PowerShell 版本：Windows PowerShell 5.1+ 或 PowerShell 7+。
 - 不需要 `jq`、Node 或 Python。
 - 偵測本身唯讀；`--verify` 只執行版本與 status 查詢，不會啟動或停止 server。
@@ -29,6 +29,8 @@ bash .claude/skills/herdr-env-detect/scripts/detect.sh --json
 ```powershell
 pwsh -NoProfile -File .claude/skills/herdr-env-detect/scripts/detect.ps1 -Json
 ```
+
+> **Windows 注意**：優先用 PowerShell 版；若用 Bash，請用 Git Bash。從 PowerShell 直接呼叫 `bash` 可能解析到 WSL；WSL 不繼承 Windows 的 `HC_*`／`HERDR_*`，會得到 `plain-terminal` 並附 `wsl_detected` 警告。
 
 人類可讀輸出（預設）：
 
@@ -54,13 +56,13 @@ pwsh -NoProfile -File .claude/skills/herdr-env-detect/scripts/detect.ps1
 Herdr App + herdr-core（本機實測，`--verify`）：
 
 ```json
-{"environment":"herdr-app-core","in_core_terminal":true,"in_tui_pane":false,"terminal_id":"t1y","pane_id":null,"workspace_id":null,"tab_id":null,"term_program":"ghostty","term_program_version":"1.3.2-dev","hc_available":true,"herdr_available":true,"herdr_app_available":true,"herdr_app_running":true,"hc_version":"hc 0.1.23","core_running":true,"herdr_version":"herdr 0.9.5","tui_server_running":false,"herdr_app_version":"herdr-app 0.1.21","warnings":[]}
+{"environment":"herdr-app-core","in_core_terminal":true,"in_tui_pane":false,"terminal_id":"t1y","pane_id":null,"workspace_id":null,"tab_id":null,"term_program":"ghostty","term_program_version":"1.3.2-dev","wsl_detected":false,"hc_available":true,"herdr_available":true,"herdr_app_available":true,"herdr_app_running":true,"hc_version":"hc 0.1.23","core_running":true,"herdr_version":"herdr 0.9.5","tui_server_running":false,"herdr_app_version":"herdr-app 0.1.21","warnings":[]}
 ```
 
 Herdr TUI pane（從 herdr-core terminal 啟動時）：
 
 ```json
-{"environment":"herdr-tui","in_core_terminal":false,"in_tui_pane":true,"terminal_id":"t27","pane_id":"wF:p1","workspace_id":"wF","tab_id":"wF:t1","term_program":"herdr","term_program_version":"0.9.5","hc_available":true,"herdr_available":true,"herdr_app_available":true,"herdr_app_running":null,"hc_version":null,"core_running":null,"herdr_version":null,"tui_server_running":null,"herdr_app_version":null,"warnings":["HC_TERMINAL_ID inherited from a hosting herdr-core terminal; it does not identify this TUI pane."]}
+{"environment":"herdr-tui","in_core_terminal":false,"in_tui_pane":true,"terminal_id":"t27","pane_id":"wF:p1","workspace_id":"wF","tab_id":"wF:t1","term_program":"herdr","term_program_version":"0.9.5","wsl_detected":false,"hc_available":true,"herdr_available":true,"herdr_app_available":true,"herdr_app_running":null,"hc_version":null,"core_running":null,"herdr_version":null,"tui_server_running":null,"herdr_app_version":null,"warnings":["HC_TERMINAL_ID inherited from a hosting herdr-core terminal; it does not identify this TUI pane."]}
 ```
 
 > TUI 從 herdr-core terminal 啟動時，`HC_TERMINAL_ID` 會繼承 hosting terminal 的值；`TERM_PROGRAM=herdr` 才是目前 pane 的 TUI 標記。
@@ -106,6 +108,7 @@ pwsh -NoProfile -File .claude/skills/herdr-env-detect/tests/test-detect.ps1
 - TUI（從 herdr-core 啟動，繼承 `HC_*`）
 - herdr-core 正常
 - herdr-core 被外洩 `HERDR_ENV=1`
+- WSL（不繼承 Windows 環境變數）
 
 專案 `backend/tests/test_herdr_env_detect.py` 也會在 `uv run pytest -q` 中呼叫兩個腳本（有對應 shell 才跑）。
 
@@ -132,6 +135,7 @@ pwsh -NoProfile -File .claude/skills/herdr-env-detect/tests/test-detect.ps1
 | 現象 | 可能原因 | 處理 |
 |---|---|---|
 | `environment: plain-terminal`，但 `hc_available: true` | 你在一般終端，core 只是可達 | 不要用 `HC_TERMINAL_ID`；照一般終端操作 |
+| `plain-terminal` 且 `wsl_detected: true` | 在 WSL 內執行，未繼承 Windows 環境 | 改用 PowerShell 版或 Git Bash |
 | TUI pane 被判成 `herdr-core` | 只看 `HC_TERMINAL_ID` | 用本工具；它會先看 `TERM_PROGRAM=herdr` |
 | `herdr_app_available: false` | 未安裝 App，或 PATH 沒有 | core-only 正常；用 `hc` |
 | `herdr_app_running: false` | App 沒開或無法連上 | 視為 core-only；需要 App 時請使用者開啟 |
@@ -143,4 +147,5 @@ pwsh -NoProfile -File .claude/skills/herdr-env-detect/tests/test-detect.ps1
 - `TERM_PROGRAM=herdr` 是 Herdr TUI 0.9.5 的實測值；`herdr --skill` 未明文記載，未來版本若改值需重新確認。
 - Herdr App 是否執行以 `herdr-app status` exit code 判斷；headless／未開窗時會標為 `herdr-core`。
 - macOS／Linux 尚未在本專案實測；Bash 腳本以 POSIX Bash 3.2+ 撰寫。
+- WSL 不繼承 Windows 的 `HC_*`／`HERDR_*`；在 WSL 內執行 Bash 版會得到 `plain-terminal` 並附 WSL 警告。Windows 請用 PowerShell 或 Git Bash。
 - 偵測不控制 server；不會啟動、停止或重啟任何 Herdr 服務。

@@ -40,6 +40,14 @@ $herdrTab = $env:HERDR_TAB_ID
 $termProgram = $env:TERM_PROGRAM
 $termProgramVersion = $env:TERM_PROGRAM_VERSION
 
+$wslDetected = $false
+if (-not [string]::IsNullOrEmpty($env:WSL_DISTRO_NAME) -or -not [string]::IsNullOrEmpty($env:WSL_INTEROP)) {
+    $wslDetected = $true
+} elseif (Test-Path '/proc/version') {
+    $procVersion = Get-Content '/proc/version' -Raw -ErrorAction SilentlyContinue
+    if ($procVersion -match 'microsoft|wsl') { $wslDetected = $true }
+}
+
 $inTui = $false
 $inCore = $false
 
@@ -124,6 +132,9 @@ if (-not $NoTools -and $inTui -and $herdrAvailable -eq $false) {
 if (-not $NoTools -and $Verify -and $herdrAppRunning -eq $true -and -not $inCore -and -not $inTui) {
     $warnings.Add('Herdr App is running but this process is not in a herdr-core terminal.')
 }
+if ($wslDetected) {
+    $warnings.Add('WSL environment detected; Windows host HC_*/HERDR_* variables are not inherited. Use the PowerShell detector on Windows, or Git Bash for the Windows terminal identity.')
+}
 
 if ($Json) {
     $result = [ordered]@{
@@ -136,6 +147,7 @@ if ($Json) {
         tab_id               = (Get-NullIfEmpty $herdrTab)
         term_program         = (Get-NullIfEmpty $termProgram)
         term_program_version = (Get-NullIfEmpty $termProgramVersion)
+        wsl_detected         = $wslDetected
         hc_available         = $hcAvailable
         herdr_available      = $herdrAvailable
         herdr_app_available  = $herdrAppAvailable
@@ -160,6 +172,7 @@ Write-Output "workspace_id: $(Format-Value $herdrWorkspace)"
 Write-Output "tab_id: $(Format-Value $herdrTab)"
 Write-Output "term_program: $(Format-Value $termProgram)"
 Write-Output "term_program_version: $(Format-Value $termProgramVersion)"
+Write-Output "wsl_detected: $(Format-Value $wslDetected)"
 Write-Output "hc_available: $(Format-Value $hcAvailable)"
 Write-Output "herdr_available: $(Format-Value $herdrAvailable)"
 Write-Output "herdr_app_available: $(Format-Value $herdrAppAvailable)"

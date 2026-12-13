@@ -8,7 +8,8 @@ $detect = Join-Path $root 'scripts/detect.ps1'
 $names = @(
     'HC_TERMINAL_ID', 'HC_TERMINAL_SOCKET', 'HC_SCOPE',
     'HERDR_ENV', 'HERDR_PANE_ID', 'HERDR_WORKSPACE_ID', 'HERDR_TAB_ID',
-    'TERM_PROGRAM', 'TERM_PROGRAM_VERSION'
+    'TERM_PROGRAM', 'TERM_PROGRAM_VERSION',
+    'WSL_DISTRO_NAME', 'WSL_INTEROP'
 )
 $failures = 0
 
@@ -71,6 +72,9 @@ Invoke-Case 'core-normal' 'herdr-core' '' @{
 }
 Invoke-Case 'core-leak' 'herdr-core' 'HERDR_ENV=1 also set' @{
     HC_TERMINAL_ID = 'tX'; HERDR_ENV = '1'; TERM_PROGRAM = 'ghostty'
+}
+Invoke-Case 'wsl' 'plain-terminal' 'WSL environment detected' @{
+    WSL_DISTRO_NAME = 'Ubuntu'
 }
 
 if ($failures -ne 0) {

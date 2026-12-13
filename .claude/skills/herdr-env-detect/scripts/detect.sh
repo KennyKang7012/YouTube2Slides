@@ -46,6 +46,13 @@ HERDR_TAB_ID="${HERDR_TAB_ID:-}"
 TERM_PROGRAM="${TERM_PROGRAM:-}"
 TERM_PROGRAM_VERSION="${TERM_PROGRAM_VERSION:-}"
 
+WSL_DETECTED=0
+if [ -n "${WSL_DISTRO_NAME:-}" ] || [ -n "${WSL_INTEROP:-}" ]; then
+  WSL_DETECTED=1
+elif [ -r /proc/version ] && grep -qiE 'microsoft|wsl' /proc/version 2>/dev/null; then
+  WSL_DETECTED=1
+fi
+
 IN_TUI=0
 IN_CORE=0
 
@@ -147,6 +154,9 @@ fi
 if [ "$TOOLS" -eq 1 ] && [ "$VERIFY" -eq 1 ] && [ "$HERDR_APP_RUNNING" = true ] && [ "$IN_CORE" -eq 0 ] && [ "$IN_TUI" -eq 0 ]; then
   add_warning "Herdr App is running but this process is not in a herdr-core terminal."
 fi
+if [ "$WSL_DETECTED" -eq 1 ]; then
+  add_warning "WSL environment detected; Windows host HC_*/HERDR_* variables are not inherited. Use the PowerShell detector on Windows, or Git Bash for the Windows terminal identity."
+fi
 
 bool() {
   if [ "$1" -eq 1 ]; then echo true; else echo false; fi
@@ -177,7 +187,7 @@ if [ -n "$WARNINGS" ]; then
 fi
 
 if [ "$JSON" -eq 1 ]; then
-  printf '{"environment":"%s","in_core_terminal":%s,"in_tui_pane":%s,"terminal_id":%s,"pane_id":%s,"workspace_id":%s,"tab_id":%s,"term_program":%s,"term_program_version":%s,"hc_available":%s,"herdr_available":%s,"herdr_app_available":%s,"herdr_app_running":%s,"hc_version":%s,"core_running":%s,"herdr_version":%s,"tui_server_running":%s,"herdr_app_version":%s,"warnings":[%s]}\n' \
+  printf '{"environment":"%s","in_core_terminal":%s,"in_tui_pane":%s,"terminal_id":%s,"pane_id":%s,"workspace_id":%s,"tab_id":%s,"term_program":%s,"term_program_version":%s,"wsl_detected":%s,"hc_available":%s,"herdr_available":%s,"herdr_app_available":%s,"herdr_app_running":%s,"hc_version":%s,"core_running":%s,"herdr_version":%s,"tui_server_running":%s,"herdr_app_version":%s,"warnings":[%s]}\n' \
     "$ENVIRONMENT" "$(bool "$IN_CORE")" "$(bool "$IN_TUI")" \
     "$(json_str_or_null "$HC_TERMINAL_ID")" \
     "$(json_str_or_null "$HERDR_PANE_ID")" \
@@ -185,6 +195,7 @@ if [ "$JSON" -eq 1 ]; then
     "$(json_str_or_null "$HERDR_TAB_ID")" \
     "$(json_str_or_null "$TERM_PROGRAM")" \
     "$(json_str_or_null "$TERM_PROGRAM_VERSION")" \
+    "$(bool "$WSL_DETECTED")" \
     "$HC_AVAILABLE" "$HERDR_AVAILABLE" "$HERDR_APP_AVAILABLE" "$HERDR_APP_RUNNING" \
     "$(json_str_or_null "$HC_VERSION")" \
     "$CORE_RUNNING" \
@@ -204,6 +215,7 @@ echo "workspace_id: $HERDR_WORKSPACE_ID"
 echo "tab_id: $HERDR_TAB_ID"
 echo "term_program: $TERM_PROGRAM"
 echo "term_program_version: $TERM_PROGRAM_VERSION"
+echo "wsl_detected: $(bool "$WSL_DETECTED")"
 echo "hc_available: $HC_AVAILABLE"
 echo "herdr_available: $HERDR_AVAILABLE"
 echo "herdr_app_available: $HERDR_APP_AVAILABLE"

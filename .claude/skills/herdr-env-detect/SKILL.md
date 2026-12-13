@@ -17,7 +17,7 @@ description: "偵測目前終端是 Herdr App + herdr-core、僅 herdr-core、He
 在專案根目錄執行（唯讀，不會啟動或停止 server）：
 
 ```bash
-# Bash（Git Bash／WSL／macOS／Linux）
+# Bash（Git Bash／macOS／Linux；Windows 上的 WSL 不繼承環境變數，建議用 PowerShell）
 bash .claude/skills/herdr-env-detect/scripts/detect.sh --json
 ```
 
@@ -25,6 +25,8 @@ bash .claude/skills/herdr-env-detect/scripts/detect.sh --json
 # PowerShell 5.1+（Windows）
 pwsh -NoProfile -File .claude/skills/herdr-env-detect/scripts/detect.ps1 -Json
 ```
+
+> **Windows 注意**：優先用 PowerShell 版；若用 Bash，請用 Git Bash。從 PowerShell 直接呼叫 `bash` 可能解析到 WSL，WSL 不繼承 Windows 的 `HC_*`／`HERDR_*`，會誤判為 `plain-terminal`。工具會以 `wsl_detected` 與警告提示。
 
 需要版本與 server 狀態時加 `--verify`／`-Verify`；只想看環境變數、不碰任何指令時加 `--no-tools`／`-NoTools`。
 
@@ -117,6 +119,7 @@ herdr --skill
 | `terminal_id` | `HC_TERMINAL_ID`（core） |
 | `pane_id` / `workspace_id` / `tab_id` | TUI pane 資訊 |
 | `term_program` / `term_program_version` | `ghostty`（core）或 `herdr`（TUI） |
+| `wsl_detected` | 是否在 WSL；WSL 不繼承 Windows 環境變數，會附加警告 |
 | `hc_available` / `herdr_available` / `herdr_app_available` | 指令是否在 PATH；`--no-tools` 時為 `null` |
 | `herdr_app_running` | `herdr-app status` 是否成功；App + core 判定用 |
 | `hc_version` / `core_running` | `--verify` 時提供 |
@@ -151,4 +154,5 @@ pwsh -NoProfile -File .claude/skills/herdr-env-detect/tests/test-detect.ps1
 - 只清理自己啟動的 terminal；`hc ls` 會包含使用者的其他工作。
 - `TERM_PROGRAM=herdr` 是 Herdr TUI 0.9.5 的實測值，`herdr --skill` 未明文記載；未來版本若改值需重新確認。`TERM_PROGRAM=ghostty` 則由 `hc --skill` 明載。
 - Herdr App 是否執行以 `herdr-app status` 的 exit code 判斷；App 未執行或未安裝時，core terminal 會標為 `herdr-core`（core-only）。
+- WSL 不繼承 Windows 環境變數；在 WSL 內執行 Bash 版會得到 `plain-terminal` 並附 WSL 警告。Windows 請用 PowerShell 或 Git Bash。
 - 跨平台：Bash 3.2+；Windows PowerShell 5.1+。macOS／Linux 尚未在本專案實測，只以 POSIX Bash 撰寫。
