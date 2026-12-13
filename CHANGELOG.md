@@ -47,6 +47,7 @@
 - 後端 **235 passed**（新增 `tests/test_url_validation.py` 18 項、`tests/test_security_hardening.py` 4 項、`tests/test_processing_concurrency.py` 4 項、`tests/test_per_video_processing_lock.py` 4 項、`tests/test_frame_integrity.py` 3 項、`tests/test_review_cleanup.py` 5 項、`tests/test_whisper_glossary.py` 9 項、`tests/test_whisper_replacements.py` 8 項、`tests/test_whisper_per_video_glossary.py` 5 項、`tests/test_whisper_manual_revision.py` 5 項、`tests/test_whisper_traditional.py` 9 項、`tests/test_ai_outline_ollama.py` 1 項）。
 - Whisper L3 runtime：20 秒 Groq 片段 7/7 段繁化；`WjU` 203 段改 156 段；`IAv0` 364 段改 2 段；二次轉換 0 段。
 - Ollama smoke（`deepseek-v4.1-flash:cloud`）：翻譯 10 段 en→zh-TW 7.5s、10/10、0 失敗、全繁體（OpenCC `s2t` 0 變動）；大綱（前 15 段）10.6s、1,374 字。`/api/ai-providers`／`/api/ollama/models` 正常。
+- GLM 完整 job（`5xuQ1HxImuY`，partial cache）：重用 89 幀與 `.zh.tw.srt`，重跑翻譯＋大綱：總計 1m37s、翻譯 89/89（80.6s）、`complete`、0 失敗、0 真正簡體；大綱 1,885 字、12.5s 完整。與 deepseek 32/89 段相同，差異主要為標點（11 段半形逗號）與台灣用語。
 - GLM 翻譯對照（`glm-5.2:cloud`，同一 89 段來源）：79.2s、89/89、0 失敗、全繁體；台灣用語較一致（`視頻`→`影片` 全改、`專案` 4），但 13 段保留半形逗號、部分句子較直譯。未測 GLM 大綱。
 - Ollama 完整影片 E2E（`5xuQ1HxImuY`，488s）：Groq Whisper 89 段 → L3 繁化 83 段 → Ollama 翻譯 89/89、`complete`、0 失敗（2m05s）→ 89 幀 → 大綱 833 字；總計 3m16s。譯文全繁體（`s2t` 2 字皆誤判）；ASR 專有名詞與 `#74` 幻覺仍需 glossary／人工修正。
 - per-video 鎖 runtime 驗證：`WjUafw0p528` 與 `IAv0Yi5aDGA` 同時送出，兩個 job 的 `prepare`／`metadata` 在 1.5 ms 內先後開始且 metadata 時段重疊（舊全域鎖下第二個 job 會排到第一個完成後）；兩者都 `completed`、命中完整快取（203／364 幀）。同影片兩個請求也都 `completed`，203 幀。
