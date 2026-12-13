@@ -15,6 +15,7 @@
 
 ### Fixed
 
+- Ollama 思考模型大綱截斷：`_generate_with_ollama` 的 `num_predict` 由 2000 提高到 8000。`glm-5.2:cloud` 的 thinking tokens 原本在 2000 內用完，可見回覆在 465 字被切斷；修正後 8.6s、1,421 字、三章完整。新增 `tests/test_ai_outline_ollama.py` 1 項。
 - 字幕以 `dangerouslySetInnerHTML` 渲染（R1 XSS）：`SlideViewer.js` 改為純文字節點，避免 YouTube／Whisper／AI 字幕中的 HTML 被執行；`.subtitle-box p` 加 `white-space: pre-wrap` 保留換行。新增 jest 回歸測試（`<img onerror>`、`<script>`）。
 - `POST /api/video/info`、`POST /api/video/process` 的 `url` 未驗證（R2 SSRF）：新增 YouTube host 白名單（`backend/models/schemas.py`），只接受 http(s) 的 `youtube.com`／子網域與 `youtu.be`，拒絕 `file://`、內網與其他網域；新增 18 項 pytest。
 - ffmpeg 局部失敗時字幕與畫面錯位（R5）：`extract_frames_with_subtitles()` 與翻譯指派改用 `frame["index"]` 對齊原始時間點，不再按清單位置配對。
@@ -43,7 +44,7 @@
 
 ### Tests
 
-- 後端 **234 passed**（新增 `tests/test_url_validation.py` 18 項、`tests/test_security_hardening.py` 4 項、`tests/test_processing_concurrency.py` 4 項、`tests/test_per_video_processing_lock.py` 4 項、`tests/test_frame_integrity.py` 3 項、`tests/test_review_cleanup.py` 5 項、`tests/test_whisper_glossary.py` 9 項、`tests/test_whisper_replacements.py` 8 項、`tests/test_whisper_per_video_glossary.py` 5 項、`tests/test_whisper_manual_revision.py` 5 項、`tests/test_whisper_traditional.py` 9 項）。
+- 後端 **235 passed**（新增 `tests/test_url_validation.py` 18 項、`tests/test_security_hardening.py` 4 項、`tests/test_processing_concurrency.py` 4 項、`tests/test_per_video_processing_lock.py` 4 項、`tests/test_frame_integrity.py` 3 項、`tests/test_review_cleanup.py` 5 項、`tests/test_whisper_glossary.py` 9 項、`tests/test_whisper_replacements.py` 8 項、`tests/test_whisper_per_video_glossary.py` 5 項、`tests/test_whisper_manual_revision.py` 5 項、`tests/test_whisper_traditional.py` 9 項、`tests/test_ai_outline_ollama.py` 1 項）。
 - Whisper L3 runtime：20 秒 Groq 片段 7/7 段繁化；`WjU` 203 段改 156 段；`IAv0` 364 段改 2 段；二次轉換 0 段。
 - Ollama smoke（`deepseek-v4.1-flash:cloud`）：翻譯 10 段 en→zh-TW 7.5s、10/10、0 失敗、全繁體（OpenCC `s2t` 0 變動）；大綱（前 15 段）10.6s、1,374 字。`/api/ai-providers`／`/api/ollama/models` 正常。
 - GLM 翻譯對照（`glm-5.2:cloud`，同一 89 段來源）：79.2s、89/89、0 失敗、全繁體；台灣用語較一致（`視頻`→`影片` 全改、`專案` 4），但 13 段保留半形逗號、部分句子較直譯。未測 GLM 大綱。

@@ -1,6 +1,6 @@
 # Handoff 交接文檔
 
-> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 22:32` ｜ 分支：`docs/glm-translation-result` ｜ main HEAD：以 `git log --oneline -1` 為準（不寫死 hash）
+> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 22:38` ｜ 分支：`fix/ollama-outline-token-budget` ｜ main HEAD：以 `git log --oneline -1` 為準（不寫死 hash）
 
 ---
 
@@ -48,6 +48,8 @@
 - ✅ **`WjUafw0p528` 首次測試（69 字元 prompt）**：1080p、Groq、zh-TW、大綱；221 幀；`Codex`／`Antigravity` 正確，但比較句仍是 `Cloud, Codes, Glockbot, Antigravity`。
 - ✅ **加入 `Claude`／`Grok Bot`（87 字元）重轉**：203 幀；`Glockbot` → `Glock Bots`；`Claude` 被誤植到結尾。判定 prompt 不穩定，`.env` 已還原為 69 字元。
 - ✅ **`WjUafw0p528` 最終人工修正**：`Cloud` → `Claude`（3）、`Codes` → `Codex`、`Glock Bots` → `Grok Bot`（2）、`DUIT` → `Duet`、結尾 → `科技兔的頻道`；API 快取命中、203 幀；備份見 `storage/backups/*.bak-20261213-193340`／`195226`／`195428`。
+- ✅ **Ollama 大綱 token 修正（`fix/ollama-outline-token-budget`）**：`ai_outline._generate_with_ollama` 的 `num_predict` 2000→8000。`glm-5.2:cloud` 的 thinking tokens 原本用盡 2000，大綱在 465 字截斷；修正後 service 實測 8.6s、1,421 字、三章完整。新增 1 項測試，後端 **235 passed**。詳見 `docs/TODO.md` #36。
+- ✅ **GLM 大綱實測（2026-12-13）**：同一支影片 89 段、同一 prompt：修正前 6.5s／465 字截斷（`eval_count=2000`）；修正後 8.6s／1,421 字／三章完整（`eval_count=2101`，含 thinking）。診斷也確認 `num_predict=8000` 或 `think=false` 都能完整輸出。
 - ✅ **GLM 翻譯對照（2026-12-13，`glm-5.2:cloud`）**：同一份 `5xuQ1HxImuY` 89 段來源，zh→zh-TW：**79.2s、89/89、0 失敗、全繁體**（s2t 2 字皆誤判）。與 `deepseek-v4.1-flash:cloud` 相比 27/89 段完全相同，差異主要是標點（GLM 13 段半形逗號 vs DS 3）與台灣用語（GLM `影片` 27／`視頻` 0、`專案` 4／`項目` 1；DS `影片` 12／`視頻` 15、`專案` 0／`項目` 5）。語意取捨：#24／#25／#27 較直譯，#28 GLM 正確（省時間）、DS 錯（花時間）。ASR 專有名詞錯誤仍在。
 - ✅ **Ollama 完整影片 E2E（2026-12-13，`5xuQ1HxImuY`）**：488 秒、無 YouTube 字幕 → Groq Whisper 89 段（8.7s）；L3 繁化 83/89 段；Ollama `deepseek-v4.1-flash:cloud` 翻譯 89/89、`complete`、0 失敗（125s）；89 幀；大綱 833 字（11.6s）；總計 3m16s。譯文 OpenCC `s2t` 僅 2 字變動（`裡面`／`只是`，皆誤判），**0 個真正簡體殘留**。ASR 專有名詞仍有 `Gimini`／`ChapT`／`ChetPT`／`ClaudeCode`／`CloudOps` 等錯誤，`#74` 有重複幻覺，需 glossary／替換或人工修正。
 - ✅ **Ollama smoke（2026-12-13）**：`deepseek-v4.1-flash:cloud` 翻譯 10 段 en→zh-TW：2 批、7.5s、10/10、0 失敗、`s2t` 可轉換字元 0；大綱（前 15 段）10.6s、1,374 字；`/api/ai-providers` 與 `/api/ollama/models` 正常。樣本小，未做完整影片 E2E。
@@ -100,6 +102,7 @@
 - **靜態檔案**：只公開 `frames/`、`subtitles/`；`videos/`、`results/`、`audio/` 不可直接 GET。
 - **CORS**：只允許 `ALLOWED_ORIGINS`（預設 localhost:3000、127.0.0.1:3000）；其他 port 要設定環境變數。
 - **Manual revision**：sidecar 有 `sha256`／`manual_revision`；provider 不同仍沿用人工修正；覆寫前備份到 `storage/backups/`；強制重轉需刪除 `.whisper.srt` 與 `.whisper.json`。
+- **Ollama 大綱 token 預算**：`num_predict=8000`；thinking 模型（`glm-5.2:cloud`）的 reasoning tokens 也計入上限，2000 會截斷。`num_predict` 是上限不是目標，正常模型不會因此多花 token。
 - **Whisper L3 繁化**：只對 `zh`；`s2tw`＋逐段 gate（`t2s` 傳統字比例 <10%）；`.tw.srt` 是衍生檔，每次沿用由 `.whisper.srt` 重新產生，人工修改 `.tw.srt` 會被覆蓋；既有結果不會自動重生，需重新轉錄。翻譯 metadata 的 `source_variant: "tw"` 會讓舊翻譯重翻一次。
 - **執行中的服務**：Herdr pane `t21` 後端（8000）、`t22` 前端（3000）。切換 git 分支會觸發 uvicorn reload，工作區的程式碼會跟著變。
 
@@ -129,7 +132,8 @@
 - **並行序列化已實測**：兩個 720p job 的時間戳顯示第二個在第一個完成後 0.0005s 才開始；最終 frames 與 signature 一致，沒有混合或殘留。
 - **R5 ffmpeg 局部失敗已實測**：單一 timestamp 失敗時 frames 少一張，但 `frame["index"]` 對齊，字幕與翻譯不位移；測試以模擬 `ffmpeg.Error` 觸發，不是損壞影片。
 - **`WjUafw0p528` 最終結果**：203 幀；`Cloud`／`Codes`／`Glock`／`DUIT` 皆為 0；`Claude` 3、`Codex` 3、`Grok Bot` 2、`Duet` 1、`科技兔` 1；API 同參數回「已載入完整快取結果」。
-- **GLM 翻譯可用，但風格不同**：`glm-5.2:cloud` 79.2s 完成 89 段、0 失敗、全繁體；台灣用語比 deepseek 更一致（`視頻` 全改 `影片`、`項目` 多改 `專案`），但半形逗號較多（13 段）、部分句子較直譯。兩者都可用；要標點一致需後處理或選 deepseek。未測 GLM 大綱與完整 job。
+- **Ollama 思考模型大綱截斷已修正**：`glm-5.2:cloud` 修正前 465 字截斷（thinking 用盡 2000）；`num_predict=8000` 後 1,421 字完整。`think=false` 也可行（4.9s），但目前保留思考、只提高上限，避免改變各模型行為。
+- **GLM 翻譯可用，但風格不同**：`glm-5.2:cloud` 79.2s 完成 89 段、0 失敗、全繁體；台灣用語比 deepseek 更一致（`視頻` 全改 `影片`、`項目` 多改 `專案`），但半形逗號較多（13 段）、部分句子較直譯。兩者都可用；要標點一致需後處理或選 deepseek。GLM 大綱已測（修正 token 上限後完整），完整 job 未測。
 - **Ollama 完整影片 E2E 已通過**：`5xuQ1HxImuY` 360p、89 段／89 幀、`translation.status=complete`、0 失敗、總計 3m16s；輸出全繁體（s2t 2 字皆誤判）。**問題在 ASR 專有名詞與一段幻覺，不在 Ollama 翻譯**：`Gimini`／`ChapT`／`ChetPT`／`ClaudeCode`／`CloudOps`、`#74` 重複「風格有一個風格…」。要改善需 glossary／per-video 替換或人工修，不是換 provider。
 - **Ollama 服務層 smoke 已通過**：`deepseek-v4.1-flash:cloud` 翻譯 10 段英文字幕 7.5s、10/10、0 失敗，輸出全繁體（OpenCC `s2t` 0 變動）；大綱 10.6s、1,374 字、1,863 tokens。只測服務層與前 15 段大綱，不是完整影片 E2E；樣本小，不能保證長篇無簡體殘留。
 - **L3 繁化已實測**：20 秒 Groq 片段 7/7 段簡體→繁體；`WjU` 203 段改 156 段；`IAv0`（人工繁體化）364 段只改 2 段（`够→夠`、`贴→貼`），已繁體段未被誤改；二次轉換 0 段。gate 會跳過混合段，OpenCC 切詞錯誤仍可能殘留，需抽查。

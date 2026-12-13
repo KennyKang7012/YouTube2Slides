@@ -265,7 +265,10 @@ class AIOutlineService:
                 "stream": False,
                 "options": {
                     "temperature": 0.7,
-                    "num_predict": 2000
+                    # Thinking models (e.g. glm-5.2:cloud) count reasoning tokens
+                    # toward num_predict; 2000 ran out mid-outline (465 chars).
+                    # 8000 leaves room for thinking plus the visible outline.
+                    "num_predict": 8000
                 }
             }
 
