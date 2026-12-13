@@ -23,9 +23,6 @@ class SubtitleSegment:
 class SubtitleProcessor:
     """Process and parse subtitle files"""
 
-    def __init__(self):
-        self.segments: List[SubtitleSegment] = []
-
     def parse_srt(self, file_path: str) -> List[SubtitleSegment]:
         """
         Parse SRT subtitle file
@@ -85,7 +82,6 @@ class SubtitleProcessor:
                 print(f"Warning: Failed to parse subtitle block: {block[:50]}... Error: {e}")
                 continue
 
-        self.segments = segments
         return segments
 
     def _parse_timestamp(self, timestamp: str) -> float:
@@ -102,20 +98,21 @@ class SubtitleProcessor:
 
         return hours * 3600 + minutes * 60 + seconds
 
-    def get_keyframe_timestamps(self, offset: float = 0.0, position: str = 'middle') -> List[float]:
+    def get_keyframe_timestamps(self, segments: List[SubtitleSegment], offset: float = 0.0, position: str = 'middle') -> List[float]:
         """
         Extract keyframe timestamps based on subtitle changes
         Args:
+            segments: Parsed subtitle segments
             offset: Time offset in seconds (can be negative)
             position: 'start', 'middle', or 'end' of subtitle segment
         Returns:
             List of timestamps in seconds
         """
-        if not self.segments:
+        if not segments:
             return []
 
         keyframes = []
-        for segment in self.segments:
+        for segment in segments:
             if position == 'start':
                 ts = segment.start_time
             elif position == 'end':
@@ -129,7 +126,7 @@ class SubtitleProcessor:
 
         return keyframes
 
-    def get_subtitle_at_time(self, timestamp: float) -> str:
+    def get_subtitle_at_time(self, segments: List[SubtitleSegment], timestamp: float) -> str:
         """
         Get subtitle text at a specific timestamp
         When multiple subtitles overlap, return the one closest to the timestamp
@@ -137,7 +134,7 @@ class SubtitleProcessor:
         matching_segments = []
 
         # Find all segments that contain this timestamp
-        for segment in self.segments:
+        for segment in segments:
             if segment.start_time <= timestamp <= segment.end_time:
                 matching_segments.append(segment)
 
@@ -155,7 +152,7 @@ class SubtitleProcessor:
 
         return matching_segments[0].text
 
-    def merge_segments(self, max_duration: float = 5.0) -> List[SubtitleSegment]:
+    def merge_segments(self, segments: List[SubtitleSegment], max_duration: float = 5.0) -> List[SubtitleSegment]:
         """
         Merge consecutive subtitle segments for better readability
         Args:
@@ -163,14 +160,14 @@ class SubtitleProcessor:
         Returns:
             List of merged SubtitleSegment objects
         """
-        if not self.segments:
+        if not segments:
             return []
 
         merged = []
-        current_segment = self.segments[0]
+        current_segment = segments[0]
         current_text = [current_segment.text]
 
-        for segment in self.segments[1:]:
+        for segment in segments[1:]:
             duration = segment.end_time - current_segment.start_time
 
             # Merge if within max_duration
@@ -181,7 +178,7 @@ class SubtitleProcessor:
                 merged.append(SubtitleSegment(
                     index=len(merged) + 1,
                     start_time=current_segment.start_time,
-                    end_time=self.segments[self.segments.index(segment) - 1].end_time,
+                    end_time=segments[segments.index(segment) - 1].end_time,
                     text=' '.join(current_text)
                 ))
 
@@ -194,7 +191,7 @@ class SubtitleProcessor:
             merged.append(SubtitleSegment(
                 index=len(merged) + 1,
                 start_time=current_segment.start_time,
-                end_time=self.segments[-1].end_time,
+                end_time=segments[-1].end_time,
                 text=' '.join(current_text)
             ))
 
@@ -221,22 +218,22 @@ class SubtitleProcessor:
 
         return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
 
-    def get_statistics(self) -> Dict:
+    def get_statistics(self, segments: List[SubtitleSegment]) -> Dict:
         """
         Get subtitle statistics
         """
-        if not self.segments:
+        if not segments:
             return {}
 
-        total_duration = self.segments[-1].end_time - self.segments[0].start_time
-        total_chars = sum(len(s.text) for s in self.segments)
+        total_duration = segments[-1].end_time - segments[0].start_time
+        total_chars = sum(len(s.text) for s in segments)
 
         return {
-            'total_segments': len(self.segments),
+            'total_segments': len(segments),
             'total_duration': total_duration,
             'total_characters': total_chars,
-            'avg_segment_duration': total_duration / len(self.segments),
-            'avg_chars_per_segment': total_chars / len(self.segments),
-            'first_timestamp': self.segments[0].start_time,
-            'last_timestamp': self.segments[-1].end_time
+            'avg_segment_duration': total_duration / len(segments),
+            'avg_chars_per_segment': total_chars / len(segments),
+            'first_timestamp': segments[0].start_time,
+            'last_timestamp': segments[-1].end_time
         }

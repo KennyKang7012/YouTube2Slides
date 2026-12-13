@@ -31,6 +31,9 @@
 | ✅ | 20 | yt-dlp URL 白名單／SSRF（R2） | P0 |
 | ✅ | 21 | `/storage` 暴露完整影片與結果（R3） | P1 |
 | ✅ | 22 | CORS wildcard ＋ credentials（R9） | P2 |
+| ✅ | 23 | 字幕解析共享狀態（R4） | P1 |
+| ✅ | 24 | 同影片並行覆寫（R6） | P1 |
+| ✅ | 25 | 刪除與處理競態（R8） | P2 |
 
 ---
 
@@ -304,3 +307,29 @@
 - **驗證**：`tests/test_security_hardening.py` 3 項（允許 origin 回顯、未允許 origin 無 CORS header、未允許 preflight 400）；curl 實測同上。
 - **限制**：前端改用其他 port（如 3001）時需設定 `ALLOWED_ORIGINS`，否則會出現 CORS 錯誤。
 - **來源**：`docs/Review.md` R9（PR #22）。
+
+### 23. 字幕解析共享狀態（R4） — ✅ 完成（`fix/processing-concurrency`）
+
+- **位置**：`backend/services/subtitle.py`、`backend/app.py`
+- **問題**：`SubtitleProcessor.segments` 是 module-level 單例的可變狀態；並行 job 會互相覆寫，產生錯位字幕與截圖。
+- **做法**：移除 `self.segments`；`get_keyframe_timestamps()`、`get_subtitle_at_time()`、`merge_segments()`、`get_statistics()` 都改為顯式接收 `segments`；`app.py` 呼叫端同步傳入。
+- **驗證**：`tests/test_processing_concurrency.py` 的交錯解析測試；後端 **186 passed**。
+- **來源**：`docs/Review.md` R4（PR #22）。
+
+### 24. 同影片並行覆寫（R6） — ✅ 完成（`fix/processing-concurrency`）
+
+- **位置**：`backend/app.py`
+- **問題**：同一影片／畫質的兩個 job 會同時清空並寫入同一個 frames 目錄與結果檔。
+- **做法**：新增 `processing_lock`，`process_video_task` 進入時取得、`finally` 釋放；所有背景 job 序列化。代價是第二個 job 會排隊。
+- **驗證**：`test_process_video_task_holds_processing_lock`；實跑連續兩個快取命中的 job 都 `completed`，證明鎖有釋放。
+- **限制**：全域鎖不是 per-video；不同影片也不能並行。若未來要並行處理，需改成 per-video+quality 鎖。
+- **來源**：`docs/Review.md` R6（PR #22）。
+
+### 25. 刪除與處理競態（R8） — ✅ 完成（`fix/processing-concurrency`）
+
+- **位置**：`backend/app.py`
+- **問題**：處理中呼叫 `DELETE /api/video/{id}`，背景 task 仍會把結果寫回，造成「已刪除又復活」。
+- **做法**：新增 `active_video_jobs`（影片 ID → job 集合）；`process_video` 先用 URL 解析出的影片 ID 註冊，task 取得 metadata 後再註冊實際 ID；`DELETE` 遇到進行中 job 回 `409`。
+- **驗證**：`test_delete_rejects_video_with_active_job`、`test_process_registers_active_job_from_url`；後端 **186 passed**。
+- **限制**：仍有一個極小的時序窗口（檢查與刪除之間剛好有新 job 開始）；未用鎖把 DELETE 與處理完全互斥。
+- **來源**：`docs/Review.md` R8（PR #22）。

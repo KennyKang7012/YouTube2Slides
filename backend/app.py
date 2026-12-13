@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, StreamingResponse
 import uvicorn
 import os
+import threading
 import time
 import uuid
 import zipfile
@@ -19,7 +20,7 @@ import json
 import re
 from pathlib import Path
 from datetime import datetime
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from models.schemas import (
     VideoInfoRequest,
@@ -91,6 +92,47 @@ subtitle_optimizer = SubtitleOptimizer()
 
 # In-memory job storage (in production, use Redis or database)
 jobs: Dict[str, Dict] = {}
+
+# Background jobs write to shared output paths; serialize them to avoid
+# concurrent frame/result overwrites for the same or different videos (R6).
+processing_lock = threading.Lock()
+
+# video_id -> {job_id} for jobs still running; DELETE checks this (R8).
+active_video_jobs: Dict[str, set] = {}
+_active_video_jobs_guard = threading.Lock()
+
+
+def register_active_job(video_id: Optional[str], job_id: str) -> None:
+    if not video_id:
+        return
+    with _active_video_jobs_guard:
+        active_video_jobs.setdefault(video_id, set()).add(job_id)
+
+
+def unregister_active_job(video_id: Optional[str], job_id: str) -> None:
+    if not video_id:
+        return
+    with _active_video_jobs_guard:
+        job_ids = active_video_jobs.get(video_id)
+        if not job_ids:
+            return
+        job_ids.discard(job_id)
+        if not job_ids:
+            active_video_jobs.pop(video_id, None)
+
+
+def is_video_processing(video_id: str) -> bool:
+    with _active_video_jobs_guard:
+        return bool(active_video_jobs.get(video_id))
+
+
+def extract_youtube_video_id(url: str) -> Optional[str]:
+    """Best-effort ID extraction so DELETE sees a job before metadata loads."""
+    match = re.search(
+        r"(?:v=|/shorts/|/embed/|/live/|youtu\.be/)([A-Za-z0-9_-]{11})",
+        url or "",
+    )
+    return match.group(1) if match else None
 
 
 HISTORY_MAX_ENTRIES = 200  # Increased to keep more history events
@@ -786,6 +828,8 @@ async def process_video(request: ProcessVideoRequest, background_tasks: Backgrou
         "current_step": None
     }
 
+    register_active_job(extract_youtube_video_id(request.url), job_id)
+
     log_job_progress(
         job_id,
         step="queued",
@@ -809,6 +853,9 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
     Background task to process video
     Note: This is a sync function because all the processing is synchronous
     """
+    processing_lock.acquire()
+    video_id = None
+    early_video_id = extract_youtube_video_id(request.url)
     try:
         log_job_progress(
             job_id,
@@ -828,6 +875,7 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
         )
         video_info = youtube_service.get_video_info(request.url)
         video_id = video_info['id']
+        register_active_job(video_id, job_id)
         title = video_info['title']
         log_job_progress(
             job_id,
@@ -1097,6 +1145,7 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
         )
 
         keyframe_timestamps = subtitle_processor.get_keyframe_timestamps(
+            segments,
             offset=request.screenshot_offset,
             position=request.screenshot_position.value
         )
@@ -1108,7 +1157,7 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
         )
 
         original_subtitle_texts = [
-            subtitle_processor.get_subtitle_at_time(ts)
+            subtitle_processor.get_subtitle_at_time(segments, ts)
             for ts in keyframe_timestamps
         ]
 
@@ -1341,6 +1390,10 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
             status=JobStatus.FAILED,
             message=f"處理失敗: {str(e)}"
         )
+    finally:
+        unregister_active_job(video_id, job_id)
+        unregister_active_job(early_video_id, job_id)
+        processing_lock.release()
 
 
 
@@ -1519,6 +1572,8 @@ async def delete_video(video_id: str):
     """
     Delete video and all associated files (frames, subtitles, results)
     """
+    if is_video_processing(video_id):
+        raise HTTPException(status_code=409, detail="影片仍在處理中，請稍後再刪除")
     try:
         deleted_items = {
             "frames": 0,
