@@ -26,10 +26,18 @@
 - 刪除保護（R8）：`DELETE /api/video/{video_id}` 在該影片有進行中 job 時回 `409`；並以 URL 解析出的影片 ID 提前註冊，縮小刪除與處理的競態窗口。
 - 移除死碼 `TRANSLATION_SIGNATURE_KEYS`（R12）。
 
+### Docs
+
+- `docs/Review.md` 加入 README「文件」與 CLAUDE.md「文件索引」。
+- `HANDOFF.md` 更新修正後 E2E 結果、修復狀態與待確認事項。
+
 ### Tests
 
 - 後端 **194 passed**（新增 `tests/test_url_validation.py` 18 項、`tests/test_security_hardening.py` 4 項、`tests/test_processing_concurrency.py` 4 項、`tests/test_frame_integrity.py` 3 項、`tests/test_review_cleanup.py` 5 項）。
 - 前端 **21 passed**（新增 XSS 回歸測試 1 項）。
+- **E2E（修正後）**：
+  - `jNQXAC9IVRw` 360p：6 張影格、6/6 字幕對齊、同參數命中完整快取。
+  - `IAv0Yi5aDGA` 1080p＋Groq Whisper：364 張 1920×1080、翻譯 `complete`（`zh` → `zh-TW`）、大綱 1,747 字、364/364 對齊。
 
 ## [2026-11-30]
 
