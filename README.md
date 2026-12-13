@@ -410,6 +410,7 @@ Access to fetch has been blocked by CORS policy
 ## 文件
 
 - [CHANGELOG.md](CHANGELOG.md)：版本與 commit 變更紀錄
+- [docs/Review.md](docs/Review.md)：2026-12-13 code review（12 項 finding、修復狀態與驗證結果）
 - [docs/2026-11-29-change-record.md](docs/2026-11-29-change-record.md)：本次完整開發、驗收與已知問題紀錄
 - [docs/video_processing_cache.md](docs/video_processing_cache.md)
 - [docs/whisper_transcription.md](docs/whisper_transcription.md)

@@ -214,6 +214,7 @@ cd backend && uv sync
 ## 文件索引
 
 - [docs/TODO.md](docs/TODO.md)：待辦追蹤清單（含狀態標示與驗證方式）
+- [docs/Review.md](docs/Review.md)：2026-12-13 code review（12 項 finding、修復狀態、驗證與優先修正清單）
 - [CHANGELOG.md](CHANGELOG.md)：版本與 commit 變更紀錄
 - [docs/2026-11-29-change-record.md](docs/2026-11-29-change-record.md)：本次完整開發、驗收與已知問題紀錄
 - [docs/video_processing_cache.md](docs/video_processing_cache.md)
