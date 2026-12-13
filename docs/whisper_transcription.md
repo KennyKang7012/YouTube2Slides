@@ -150,7 +150,7 @@ used_api_key = api_key or self.groq_api_key    # Groq
 
 Whisper 語言名稱已正規化（`Chinese` → `zh`），存成 `{video_id}.zh.whisper.srt`；中文輸出再經 OpenCC `s2tw` 逐段繁化，另存 `.zh.tw.srt` 作為實際字幕來源（見上一節）。
 
-翻譯輸出（L2）**沒有**套 OpenCC：實測 `s2t`／`s2twp` 在已繁體譯文上誤改多於修正（`核准→覈准`、`通過→透過`、`文件→檔案`），目前 OpenAI 譯文的簡體殘留接近零。2026-12-13 Ollama smoke（`deepseek-v4.1-flash:cloud`）翻 10 段英文字幕也全繁體（`s2t` 0 變動），但樣本小。若日後觀察到 Ollama 等模型殘留簡體，應在 provider 層偵測與重試，尚未實作。完整數據見 `docs/opencc_evaluation.md`。
+翻譯輸出（L2）**沒有**套 OpenCC：實測 `s2t`／`s2twp` 在已繁體譯文上誤改多於修正（`核准→覈准`、`通過→透過`、`文件→檔案`），目前 OpenAI 譯文的簡體殘留接近零。2026-12-13 Ollama smoke 翻 10 段英文字幕全繁體（`s2t` 0 變動）；完整影片 `5xuQ1HxImuY` 89 段也全繁體（`s2t` 2 字皆誤判）。若日後觀察到 Ollama 等模型殘留簡體，應在 provider 層偵測與重試，尚未實作。完整數據見 `docs/opencc_evaluation.md`。
 
 ---
 
