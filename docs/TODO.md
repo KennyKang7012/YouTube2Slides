@@ -42,6 +42,7 @@
 | ✅ | 31 | Whisper glossary prompt（`WHISPER_GLOSSARY`） | P2 |
 | ✅ | 32 | Whisper glossary 後處理替換表（`WHISPER_GLOSSARY_REPLACEMENTS`） | P2 |
 | ✅ | 33 | Per-video 替換表（`storage/glossary/{video_id}.json`） | P2 |
+| ✅ | 34 | Whisper manual revision 保護與覆寫前備份 | P1 |
 
 ---
 
@@ -411,3 +412,12 @@
 - **驗證**：`tests/test_whisper_per_video_glossary.py` 5 項；後端 **216 passed**；`WjUafw0p528.json` 4 組，與全域合併 9 組，30 秒實測 6 hits、壞詞歸零。
 - **限制**：沒有 UI／API 欄位，需手動維護 JSON；檔案在 `storage/`（gitignored）。
 - **來源**：`WjUafw0p528` 的 `Cloud`／`Codes` 上下文問題。
+
+### 34. Whisper manual revision 保護與覆寫前備份 — ✅ 完成（`feat/whisper-manual-revision-protection`）
+
+- **位置**：`backend/services/audio_transcription.py`、`backend/app.py`
+- **問題**：人工修正 `.whisper.srt` 後，若 sidecar 遺失或 provider 變更，重新轉錄會覆寫；`save_transcription_as_srt` 也直接覆寫。
+- **做法**：sidecar 記錄 `sha256`／`manual_revision`；`find_reusable_whisper_transcript()` 以 hash 判斷人工修訂，provider 不同仍沿用；寫入前備份到 `storage/backups/`。
+- **驗證**：`tests/test_whisper_manual_revision.py` 5 項；後端 **221 passed**；`IAv0Yi5aDGA`／`WjUafw0p528` sidecar 已補 `manual_revision`＋`sha256`，以 `openai` 請求仍沿用 Groq 的人工修正檔。
+- **限制**：沒有 UI；強制重轉需刪除 `.whisper.srt` 與 `.whisper.json`。
+- **來源**：`IAv0Yi5aDGA`／`WjUafw0p528` 的人工修正經驗。

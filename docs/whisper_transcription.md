@@ -66,6 +66,14 @@ WHISPER_GLOSSARY_REPLACEMENTS=Hurder=Herdr,Herder=Herdr,Herdacord=herdr-core,Glo
 
 Prompt／全域替換改完後需重啟後端（`load_dotenv()` 在啟動時讀取）；per-video JSON 在轉錄時直接讀取，不需要重啟。測試：`tests/test_whisper_glossary.py`（9 項）、`tests/test_whisper_replacements.py`（8 項）、`tests/test_whisper_per_video_glossary.py`（5 項）。
 
+## Manual revision 保護
+
+- 轉錄成功後 sidecar 會記錄 `sha256`；若之後手動修改 `.whisper.srt`，下次沿用時 hash 不符即視為 manual revision。
+- Sidecar 的 `manual_revision: true` 會讓該字幕即使 provider 不同也繼續沿用，避免重轉覆寫人工修正。
+- 任何覆寫前會先備份到 `storage/backups/{name}.bak-{timestamp}`。
+- 要強制重新轉錄：刪除 `.whisper.srt` 與 `.whisper.json`。
+- 目前 `IAv0Yi5aDGA`、`WjUafw0p528` 已標記 manual revision。
+
 ## 技術細節
 
 ### 流程

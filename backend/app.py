@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, StreamingResponse
 import uvicorn
+import hashlib
 import os
 import threading
 import time
@@ -395,7 +396,28 @@ def find_reusable_whisper_transcript(video_id: str, provider: str):
         except Exception as e:
             print(f"[Whisper] Failed to read transcript marker {marker.name}: {e}")
             continue
+
+        manual_revision = bool(marker_data.get("manual_revision"))
+        expected_sha = marker_data.get("sha256")
+        if not manual_revision and expected_sha:
+            try:
+                actual_sha = hashlib.sha256(srt_path.read_bytes()).hexdigest()
+            except Exception:
+                actual_sha = None
+            if actual_sha and actual_sha != expected_sha:
+                manual_revision = True
+                print(
+                    f"[Whisper] Manual edit detected for {srt_path.name}; "
+                    "protecting transcript"
+                )
+
         if marker_data.get("provider") != provider:
+            if manual_revision:
+                print(
+                    f"[Whisper] Manual revision {srt_path.name}; "
+                    "reusing despite provider change"
+                )
+                return language, srt_path
             print(
                 f"[Whisper] Transcript marker provider {marker_data.get('provider')!r} "
                 f"!= requested {provider!r}; re-transcribing"

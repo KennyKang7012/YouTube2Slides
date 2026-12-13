@@ -2,9 +2,11 @@
 Whisper audio transcription service
 Supports OpenAI (whisper-1) and Groq (whisper-large-v3-turbo)
 """
+import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -165,6 +167,8 @@ class AudioTranscriptionService:
         self.subtitle_dir.mkdir(parents=True, exist_ok=True)
         self.glossary_dir = Path("../storage/glossary")
         self.glossary_dir.mkdir(parents=True, exist_ok=True)
+        self.backup_dir = Path("../storage/backups")
+        self.backup_dir.mkdir(parents=True, exist_ok=True)
 
     def extract_audio_from_video(self, video_path: str, video_id: str) -> str:
         """
@@ -370,6 +374,16 @@ class AudioTranscriptionService:
         # `.whisper.srt` 後綴用來與 YouTube 下載的 `{video}.{lang}.srt` 區分，
         # 兩者同語言時才不會互相覆寫（見 docs/TODO.md #17）。
         srt_path = self.subtitle_dir / f"{video_id}.{language}.whisper.srt"
+        if srt_path.exists():
+            backup = self.backup_dir / (
+                f"{srt_path.name}.bak-"
+                f"{datetime.now().strftime('%Y%m%d-%H%M%S-%f')}"
+            )
+            try:
+                shutil.copy2(srt_path, backup)
+                print(f"[Whisper] Backed up existing transcript to {backup}")
+            except Exception as e:
+                print(f"[Whisper] Failed to back up {srt_path}: {e}")
 
         segments = transcription['segments']
 
@@ -444,7 +458,9 @@ class AudioTranscriptionService:
         if detected_lang != raw_lang:
             print(f"[Whisper] Language normalized: {raw_lang!r} -> {detected_lang!r}")
         srt_path = self.save_transcription_as_srt(transcription, video_id, detected_lang)
-        self._write_whisper_marker(video_id, detected_lang, provider, raw_lang)
+        self._write_whisper_marker(
+            video_id, detected_lang, provider, raw_lang, srt_path=srt_path
+        )
 
         try:
             os.remove(audio_path)
@@ -464,6 +480,7 @@ class AudioTranscriptionService:
         language: str,
         provider: str,
         raw_language: Optional[str] = None,
+        srt_path: Optional[str] = None,
     ) -> None:
         """寫 sidecar 標記，證明 `{video}.{lang}.srt` 來自 Whisper 而非 YouTube。
 
@@ -471,15 +488,23 @@ class AudioTranscriptionService:
         來源，只能每次重新轉錄；有標記才能安全沿用。
         """
         marker_path = self.subtitle_dir / f"{video_id}.{language}.whisper.json"
+        marker_data = {
+            "provider": provider,
+            "language": language,
+            "raw_language": raw_language,
+            "created_at": datetime.utcnow().isoformat() + "Z",
+        }
+        if srt_path:
+            try:
+                marker_data["sha256"] = hashlib.sha256(
+                    Path(srt_path).read_bytes()
+                ).hexdigest()
+            except Exception as e:
+                print(f"[Whisper] Failed to hash transcript {srt_path}: {e}")
         try:
             marker_path.write_text(
                 json.dumps(
-                    {
-                        "provider": provider,
-                        "language": language,
-                        "raw_language": raw_language,
-                        "created_at": datetime.utcnow().isoformat() + "Z",
-                    },
+                    marker_data,
                     ensure_ascii=False,
                     indent=2,
                 ),
