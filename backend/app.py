@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, StreamingResponse
 import uvicorn
+import os
 import time
 import uuid
 import zipfile
@@ -52,17 +53,31 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# CORS middleware
+# CORS middleware: explicit origins only. Set ALLOWED_ORIGINS (comma-separated)
+# when the frontend is served from a different origin, e.g. a production build.
+DEFAULT_ALLOWED_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000")
+
+
+def resolve_allowed_origins() -> List[str]:
+    configured = os.getenv("ALLOWED_ORIGINS", "")
+    origins = [origin.strip() for origin in configured.split(",") if origin.strip()]
+    return origins or list(DEFAULT_ALLOWED_ORIGINS)
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # In production, replace with specific origins
-    allow_credentials=True,
+    allow_origins=resolve_allowed_origins(),
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Mount static files
-app.mount("/storage", StaticFiles(directory="../storage"), name="storage")
+# Static files: only frames and subtitles are public. Videos, results and audio
+# stay off the static mount (R3).
+for _public_dir in ("frames", "subtitles"):
+    Path("../storage", _public_dir).mkdir(parents=True, exist_ok=True)
+app.mount("/storage/frames", StaticFiles(directory="../storage/frames"), name="frames")
+app.mount("/storage/subtitles", StaticFiles(directory="../storage/subtitles"), name="subtitles")
 
 # Initialize services
 youtube_service = YouTubeService()

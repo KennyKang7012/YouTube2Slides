@@ -29,6 +29,8 @@
 | ✅ | 12 | 重試參數不可配置 | P3 |
 | ✅ | 19 | 字幕 XSS：`dangerouslySetInnerHTML`（R1） | P0 |
 | ✅ | 20 | yt-dlp URL 白名單／SSRF（R2） | P0 |
+| ✅ | 21 | `/storage` 暴露完整影片與結果（R3） | P1 |
+| ✅ | 22 | CORS wildcard ＋ credentials（R9） | P2 |
 
 ---
 
@@ -284,3 +286,21 @@
 - **驗證**：`tests/test_url_validation.py` 18 項（合法／非法 host、scheme、userinfo 繞過）；後端 **178 passed**。
 - **限制**：合法 YouTube URL 仍會連外；白名單只擋非 YouTube 目標，不是完整網路隔離。
 - **來源**：`docs/Review.md` R2（PR #22）。
+
+### 21. `/storage` 暴露完整影片與結果（R3） — ✅ 完成（`fix/storage-cors-hardening-r3r9`）
+
+- **位置**：`backend/app.py`（原本 `app.mount("/storage", StaticFiles(directory="../storage"))`）
+- **問題**：整個 `storage/` 被掛成靜態目錄，未認證即可下載 `videos/`、`results/`、`audio/`。
+- **做法**：只掛載 `frames/` 與 `subtitles/`；掛載前建立目錄，避免新環境 import 失敗。前端影格 URL 不變。
+- **驗證**：`tests/test_security_hardening.py` 確認 frames／subtitles 回 200、videos／results 回 404；實跑後端 182 passed；瀏覽器主圖 `naturalWidth=1920`、288 張縮圖 0 破圖。
+- **限制**：`frames/` 與 `subtitles/` 仍是公開的；若需要驗證，需另外加 auth。
+- **來源**：`docs/Review.md` R3（PR #22）。
+
+### 22. CORS wildcard ＋ credentials（R9） — ✅ 完成（`fix/storage-cors-hardening-r3r9`）
+
+- **位置**：`backend/app.py`（CORS middleware）
+- **問題**：`allow_origins=["*"]` 與 `allow_credentials=True` 並存，任意網站可跨域呼叫 API。
+- **做法**：改為 `ALLOWED_ORIGINS` 白名單（預設 `http://localhost:3000`、`http://127.0.0.1:3000`），`allow_credentials=False`；新增 `.env.example` 說明。
+- **驗證**：`tests/test_security_hardening.py` 3 項（允許 origin 回顯、未允許 origin 無 CORS header、未允許 preflight 400）；curl 實測同上。
+- **限制**：前端改用其他 port（如 3001）時需設定 `ALLOWED_ORIGINS`，否則會出現 CORS 錯誤。
+- **來源**：`docs/Review.md` R9（PR #22）。

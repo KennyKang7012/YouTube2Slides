@@ -10,9 +10,14 @@
 - 字幕以 `dangerouslySetInnerHTML` 渲染（R1 XSS）：`SlideViewer.js` 改為純文字節點，避免 YouTube／Whisper／AI 字幕中的 HTML 被執行；`.subtitle-box p` 加 `white-space: pre-wrap` 保留換行。新增 jest 回歸測試（`<img onerror>`、`<script>`）。
 - `POST /api/video/info`、`POST /api/video/process` 的 `url` 未驗證（R2 SSRF）：新增 YouTube host 白名單（`backend/models/schemas.py`），只接受 http(s) 的 `youtube.com`／子網域與 `youtu.be`，拒絕 `file://`、內網與其他網域；新增 18 項 pytest。
 
+### Security
+
+- `/storage` 不再掛載整個目錄（R3）：只公開 `frames/` 與 `subtitles/`；`videos/`、`results/`、`audio/` 的靜態 URL 回 404。前端影格 URL 不變。
+- CORS 收斂（R9）：移除 `allow_origins=["*"]` 與 `allow_credentials=True`，改為 `ALLOWED_ORIGINS` 白名單（預設 `http://localhost:3000`、`http://127.0.0.1:3000`）並關閉 credentials。
+
 ### Tests
 
-- 後端 **178 passed**（新增 `tests/test_url_validation.py` 18 項）。
+- 後端 **182 passed**（新增 `tests/test_url_validation.py` 18 項、`tests/test_security_hardening.py` 4 項）。
 - 前端 **21 passed**（新增 XSS 回歸測試 1 項）。
 
 ## [2026-11-30]

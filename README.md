@@ -47,6 +47,7 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（Ollama 除外，模�
 | `TRANSLATION_MAX_ATTEMPTS` | 翻譯暫時性錯誤的重試次數（1–10，預設 `3`）；永久性錯誤（429／401／403）不重試並中止剩餘批次 |
 | `TRANSLATION_RETRY_BACKOFF` | 重試退避秒數，逗號分隔（每個 0–60，預設 `1,2`）；非法值回退預設 |
 | `FRAME_JPEG_QUALITY` | 影格 JPEG 品質 1–100，預設 `85`；1080p 輸出原生寬度後 storage 約 ×1.82，改 `80` 可降到約 ×1.59（503 張實測 2.21 GB → 1.92 GB）。非法值回退 85 |
+| `ALLOWED_ORIGINS` | CORS 允許的來源，逗號分隔；未設定時預設 `http://localhost:3000,http://127.0.0.1:3000`。前端改用其他 port（如生產預覽 3001）時要加入 |
 
 > API Key 也可以在 UI 上直接輸入，優先於環境變數。若伺服器已設定環境變數，UI 欄位可留空。
 > `.env.example` 的佔位字串（`your_*_key_here`、`changeme` 等）不算已設定，`/api/ai-providers` 不會列出該 provider。
@@ -271,6 +272,8 @@ GET /api/video/{video_id}/download-frames?quality=1080
 ```
 
 `quality` 可省略；省略時會打包該影片所有畫質，ZIP 內保留畫質子目錄。
+
+`/storage/` 只公開 `frames/` 與 `subtitles/`；`videos/`、`results/`、`audio/` 不再提供靜態下載（直接 GET 會回 404）。
 
 ### 翻譯文字
 ```http
