@@ -34,6 +34,7 @@
 - 背景處理序列化（R6）：`process_video_task` 以 `processing_lock` 一次只跑一個 job，避免同影片或不同影片同時寫入 frames／results。代價是第二個 job 會排隊等待。
 - 背景處理鎖改為 per-video（R6 後續）：`processing_lock` 換成 `get_video_processing_lock(video_id)`，同一影片（含不同畫質、不同 URL 形式）仍序列化，不同影片可並行；metadata 在取鎖前抓取（唯讀）。鎖物件隨處理過的影片保留至程序結束（每個僅數十 bytes）。
 - 翻譯 metadata 新增 `source_variant`：Whisper `.tw.srt` 來源記為 `"tw"`，避免沿用簡體來源的舊翻譯；舊 metadata 沒有此欄位時 raw／YouTube 來源仍命中。
+- Ollama 預設模型改為 `glm-5.2:cloud`（`.env`／`.env.example`／README／CLAUDE.md）：2026-12-13 實測 `5xuQ1HxImuY` 89 段 zh→zh-TW，80.6s、89/89、0 失敗、全繁體，台灣用語較一致（`視頻`→`影片`、`項目`→`專案`），大綱 1,885 字完整；代價是約 11 段保留半形逗號、句子較直譯。備選 `deepseek-v4.1-flash:cloud`（較順稿、標點較好）。UI 會送自己的模型選擇，只有 API 未指定 `ai_model` 時受影響；`.env` 需重啟後端才生效。
 - 刪除保護（R8）：`DELETE /api/video/{video_id}` 在該影片有進行中 job 時回 `409`；並以 URL 解析出的影片 ID 提前註冊，縮小刪除與處理的競態窗口。
 - 移除死碼 `TRANSLATION_SIGNATURE_KEYS`（R12）。
 
