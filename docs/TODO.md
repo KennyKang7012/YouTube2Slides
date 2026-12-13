@@ -40,6 +40,7 @@
 | ✅ | 29 | 快取翻譯 metadata 遺失（R11） | P3 |
 | ✅ | 30 | `TRANSLATION_SIGNATURE_KEYS` 死碼（R12） | P3 |
 | ✅ | 31 | Whisper glossary prompt（`WHISPER_GLOSSARY`） | P2 |
+| ✅ | 32 | Whisper glossary 後處理替換表（`WHISPER_GLOSSARY_REPLACEMENTS`） | P2 |
 
 ---
 
@@ -391,3 +392,12 @@
 - **驗證**：`tests/test_whisper_glossary.py` 9 項；後端 **203 passed**；Groq 實跑 20 秒有語音片段：無 prompt 得到 `Hurder Core`，帶 prompt 得到 `Herdr-core`／`Herdr`；靜音片段偵測到回顯並重試。
 - **限制**：prompt 只降低拼錯機率，不保證；上限 240 字元；沒有 UI 欄位，需設定 `.env` 並重啟。
 - **來源**：`IAv0Yi5aDGA` Whisper 校對發現的專有名詞問題。
+
+### 32. Whisper glossary 後處理替換表（`WHISPER_GLOSSARY_REPLACEMENTS`） — ✅ 完成（`feat/whisper-glossary-replacements`）
+
+- **位置**：`backend/services/audio_transcription.py`
+- **需求**：prompt 對 `Cloud`／`Codes`／`Glock Bots` 仍不穩定，需要 deterministic 的拼法修正。
+- **做法**：新增 `resolve_whisper_replacements()` 解析 `wrong=right`（逗號／換行／分號／`|` 分隔）；`apply_glossary_replacements()` 長字優先、區分大小寫；`apply_replacements_to_transcription()` 套用到全文與 segments（dict／object 皆支援）。
+- **驗證**：`tests/test_whisper_replacements.py` 8 項；後端 **211 passed**；Groq 實測 30 秒片段，`Cloud/Codes/Glockbot/AntiGraphity` 全部修正為 `Claude/Codex/Grok Bot/Antigravity`。
+- **限制**：精確字串替換，不做上下文判斷；generic 詞（`Cloud`、`Codes`）可能誤改，建議只用無歧義變體。
+- **來源**：`WjUafw0p528` 的 glossary 測試與人工修正經驗。

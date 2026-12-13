@@ -8,7 +8,7 @@ import re
 import subprocess
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
 from openai import OpenAI
 from groq import Groq
 
@@ -39,6 +39,81 @@ def _echoes_prompt(text: str, prompt: Optional[str]) -> bool:
     return normalized_text.startswith(
         normalized_prompt[:16]
     ) or normalized_text.startswith("propernouns")
+
+
+def resolve_whisper_replacements() -> Dict[str, str]:
+    """Parse WHISPER_GLOSSARY_REPLACEMENTS as exact wrong=right pairs.
+
+    Entries may be separated by commas, semicolons, pipes or newlines. Empty
+    sides and identical pairs are skipped; matching is case-sensitive.
+    """
+    raw = os.getenv("WHISPER_GLOSSARY_REPLACEMENTS", "").strip()
+    if not raw:
+        return {}
+
+    replacements = {}
+    for item in re.split(r"[,;|\n]+", raw):
+        if "=" not in item:
+            continue
+        wrong, right = item.split("=", 1)
+        wrong = wrong.strip()
+        right = right.strip()
+        if wrong and right and wrong != right:
+            replacements[wrong] = right
+    return replacements
+
+
+def apply_glossary_replacements(
+    text: str, replacements: Dict[str, str]
+) -> Tuple[str, int]:
+    """Apply exact replacements, longest match first. Returns (text, hits)."""
+    hits = 0
+    for wrong in sorted(replacements, key=len, reverse=True):
+        count = text.count(wrong)
+        if count:
+            text = text.replace(wrong, replacements[wrong])
+            hits += count
+    return text, hits
+
+
+def apply_replacements_to_transcription(
+    transcription: Dict, replacements: Dict[str, str]
+) -> Dict:
+    """Apply glossary replacements to the full text and every segment."""
+    if not replacements:
+        return transcription
+
+    hits = 0
+    text, count = apply_glossary_replacements(
+        transcription.get("text", ""), replacements
+    )
+    transcription["text"] = text
+    hits += count
+
+    segments = []
+    for segment in transcription.get("segments") or []:
+        if isinstance(segment, dict):
+            seg_text, count = apply_glossary_replacements(
+                segment.get("text", ""), replacements
+            )
+            hits += count
+            segments.append({**segment, "text": seg_text})
+        else:
+            seg_text, count = apply_glossary_replacements(
+                getattr(segment, "text", ""), replacements
+            )
+            hits += count
+            segments.append(
+                {
+                    "start": getattr(segment, "start", 0.0),
+                    "end": getattr(segment, "end", 0.0),
+                    "text": seg_text,
+                }
+            )
+    transcription["segments"] = segments
+    if hits:
+        print(f"[Whisper] Glossary replacements applied: {hits}")
+    return transcription
 
 
 def resolve_whisper_prompt() -> Optional[str]:
@@ -164,6 +239,11 @@ class AudioTranscriptionService:
                     "retrying without glossary prompt"
                 )
                 result = call(None)
+            replacements = resolve_whisper_replacements()
+            if replacements:
+                result = apply_replacements_to_transcription(
+                    result, replacements
+                )
             return result
         except Exception as e:
             raise Exception(f"Whisper transcription failed: {str(e)}")
