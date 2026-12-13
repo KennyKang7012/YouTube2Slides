@@ -1,6 +1,6 @@
 # Herdr TUI 與 Herdr App + herdr-core 的差異
 
-最後更新：2026-12-13
+最後更新：2026-12-14
 
 ## 目的與範圍
 
@@ -41,7 +41,9 @@
 
 優先順序：`TERM_PROGRAM=herdr` + `HERDR_ENV=1` → Herdr TUI；否則 `HC_TERMINAL_ID` → herdr-core；否則 `HERDR_ENV=1` → Herdr TUI；兩者皆無 → 一般終端。
 
-Bash（Git Bash／WSL／macOS／Linux）：
+> 技能包會把 core terminal 再分為 `herdr-app-core`（App 執行中）與 `herdr-core`（core-only／App 未執行）；這裡的「三態」是產品層級的分類，判定邏輯相同。
+
+Bash（Git Bash／macOS／Linux；WSL 不繼承 Windows 環境變數，Windows 請用 PowerShell 版或 Git Bash）：
 
 ```bash
 if [ "${TERM_PROGRAM:-}" = "herdr" ] && [ "${HERDR_ENV:-}" = "1" ]; then
@@ -99,9 +101,9 @@ bash -c '<上面的 Bash 片段>'                                               
 ## Coding Agent 啟動時的條件式確認
 
 1. 先讀 `CLAUDE.md`（專案規範）與本文件。
-2. 執行上節的三態偵測。
+2. 執行上節的環境偵測。
 3. 依判定套用：
-   - `herdr-core`：用 `hc`；服務顯示在 Herdr pane；遵守 `CLAUDE.md` 的 `t21`／`t22` 慣例。
+   - `herdr-core`／`herdr-app-core`：用 `hc`；服務顯示在 Herdr pane；遵守 `CLAUDE.md` 的 `t21`／`t22` 慣例。
    - `herdr-tui`：用 `herdr`；不要用 `hc`；不要修改使用者的 TUI skill／hook。
    - `plain terminal`：照平常方式啟動前後端；不要呼叫 `hc`／`herdr`。
 4. 兩者同時存在：先看 `TERM_PROGRAM`（`herdr`＝TUI pane、`ghostty`＝core terminal）；仍無法判定時回報並詢問（herdr-core#86），不要猜。
@@ -134,6 +136,7 @@ bash -c '<上面的 Bash 片段>'                                               
   - 個人設定筆記寫 `~/.config/herdr-app/AGENTS.local.md`（Herdr 不會寫或覆蓋）。
   - 客製化介面時改 `layouts/`、`keys.json`、`settings.json`、`mods/`；不要改 `AGENTS.md`、`frame/`、`*.d.ts`。
 - herdr-core 的操作手冊：`hc --skill`；視窗／layout：`herdr-app --skill`、`herdr-app commands`。
+- 快速偵測與驗收：`.claude/skills/herdr-env-detect/`（`detect.sh`／`detect.ps1`；`--verify` 檢查版本與 server 狀態；Windows 用 PowerShell 版或 Git Bash）。
 
 ## 失敗模式與排查順序
 
@@ -142,6 +145,7 @@ bash -c '<上面的 Bash 片段>'                                               
 3. **`HERDR_ENV=1` 與 `HC_TERMINAL_ID` 同時存在**：可能是 core 繼承 TUI 變數（issue #86），也可能是 TUI 從 core terminal 啟動而繼承 `HC_*`（2026-12-13 實測）。以 `TERM_PROGRAM` 區分：`herdr` → TUI pane、`ghostty` → core terminal；不要只看 `HC_TERMINAL_ID`。
 4. **skill 說「不是在 Herdr 內」**：該 skill 是 Herdr TUI 專用，gate 是 `HERDR_ENV=1`，在 herdr-core 下本來就不成立；不要因此修改 skill。
 5. **TUI hook 沒有回報狀態**：同一原因（`HERDR_ENV` gate）；herdr-core 的狀態來自程式的 OSC 7501 報告（`hc --skill`）。實際整合方式未驗證，勿直接改使用者 hook。
+6. **WSL 內執行 Bash 版得到 `plain-terminal`**：WSL 不繼承 Windows 的 `HC_*`／`HERDR_*`。改用 PowerShell 版或 Git Bash；技能包會回報 `wsl_detected: true` 與警告。
 
 ## 已知限制
 
@@ -151,6 +155,7 @@ bash -c '<上面的 Bash 片段>'                                               
 - 本次未實作 herdr-core 的 agent 狀態回報整合，只記錄差異。
 - `TERM_PROGRAM=herdr` 是 Herdr TUI 0.9.5 的實測值；`herdr --skill` 未明文記載，未來版本若改值需重新確認判定。
 - Herdr TUI 從 herdr-core terminal 啟動時，TUI pane 會繼承 `HC_*`；此時 `HC_TERMINAL_ID` 指向 hosting terminal，不代表目前 pane。
+- WSL 不繼承 Windows 環境變數；在 WSL 內執行 Bash 版會得到 `plain-terminal` 並附 WSL 警告。Windows 請用 PowerShell 或 Git Bash。
 
 ## 重現步驟
 

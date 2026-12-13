@@ -13,6 +13,7 @@
 ### Fixed
 
 - `herdr-env-detect`：Bash／PowerShell 偵測新增 WSL 判斷與警告（Windows 的 `HC_*`／`HERDR_*` 不會繼承），文件改為 Windows 優先使用 PowerShell 版或 Git Bash；新增 `wsl_detected` 欄位，Bash／PowerShell 自我測試各 6 項、pytest 新增 2 項（總 247）。
+- 對齊 `docs/herdr_tui_vs_herdr_core.md` 與技能包：補上 WSL 使用限制、三態與技能包四種判定的術語說明，以及技能包快速偵測連結。
 
 ## [2026-12-13]
 
