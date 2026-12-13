@@ -277,7 +277,7 @@ GET /api/video/{video_id}/download-frames?quality=1080
 
 `/storage/` 只公開 `frames/` 與 `subtitles/`；`videos/`、`results/`、`audio/` 不再提供靜態下載（直接 GET 會回 404）。
 
-背景處理一次只跑一個 job；同時送出多個請求會排隊，第二個在第一個完成後才開始。
+背景處理以影片為單位序列化：同一影片（含不同畫質、不同 URL 形式）的請求會排隊；不同影片可同時處理。
 
 ### 翻譯文字
 ```http

@@ -94,9 +94,26 @@ subtitle_optimizer = SubtitleOptimizer()
 # In-memory job storage (in production, use Redis or database)
 jobs: Dict[str, Dict] = {}
 
-# Background jobs write to shared output paths; serialize them to avoid
-# concurrent frame/result overwrites for the same or different videos (R6).
-processing_lock = threading.Lock()
+# Background jobs write to output paths keyed by video_id (download, subtitles,
+# whisper sidecar) and by video_id+quality (frames, results). Jobs for the same
+# video must not overlap (R6); different videos can run in parallel.
+video_processing_locks: Dict[str, threading.Lock] = {}
+_video_processing_locks_guard = threading.Lock()
+
+
+def get_video_processing_lock(video_id: str) -> threading.Lock:
+    """Return the process-wide lock for one video_id, creating it on first use.
+
+    Locks are kept for the lifetime of the process (one small object per
+    processed video) so a held lock can never be replaced by a fresh one.
+    """
+    with _video_processing_locks_guard:
+        lock = video_processing_locks.get(video_id)
+        if lock is None:
+            lock = threading.Lock()
+            video_processing_locks[video_id] = lock
+        return lock
+
 
 # video_id -> {job_id} for jobs still running; DELETE checks this (R8).
 active_video_jobs: Dict[str, set] = {}
@@ -899,8 +916,8 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
     Background task to process video
     Note: This is a sync function because all the processing is synchronous
     """
-    processing_lock.acquire()
     video_id = None
+    video_lock = None
     early_video_id = extract_youtube_video_id(request.url)
     try:
         log_job_progress(
@@ -922,6 +939,11 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
         video_info = youtube_service.get_video_info(request.url)
         video_id = video_info['id']
         register_active_job(video_id, job_id)
+        # Metadata is read-only, so it is fetched before locking. The lock key
+        # is the canonical video ID: two URL forms of one video still serialize.
+        lock = get_video_processing_lock(video_id)
+        lock.acquire()
+        video_lock = lock
         title = video_info['title']
         log_job_progress(
             job_id,
@@ -1444,7 +1466,8 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
     finally:
         unregister_active_job(video_id, job_id)
         unregister_active_job(early_video_id, job_id)
-        processing_lock.release()
+        if video_lock is not None:
+            video_lock.release()
 
 
 

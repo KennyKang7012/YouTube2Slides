@@ -1,6 +1,6 @@
 # Handoff 交接文檔
 
-> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 21:02` ｜ 分支：`docs/handoff-head-bd2e231` ｜ 撰寫時 HEAD：`bd2e231`（main）
+> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 21:11` ｜ 分支：`feat/per-video-processing-lock` ｜ 撰寫時 HEAD：`173bb7f`（main）＋本分支未提交變更
 
 ---
 
@@ -15,6 +15,7 @@
 - [x] Whisper glossary 後處理替換表已合併並實測
 - [x] `WjUafw0p528` 的字幕與翻譯已人工修正
 - [x] 後端 `uv run pytest -q` 全綠、前端 jest 全綠
+- [x] 背景處理鎖改為 per-video（不同影片可並行），單元測試＋runtime 驗證
 
 ---
 
@@ -46,6 +47,7 @@
 - ✅ **`WjUafw0p528` 首次測試（69 字元 prompt）**：1080p、Groq、zh-TW、大綱；221 幀；`Codex`／`Antigravity` 正確，但比較句仍是 `Cloud, Codes, Glockbot, Antigravity`。
 - ✅ **加入 `Claude`／`Grok Bot`（87 字元）重轉**：203 幀；`Glockbot` → `Glock Bots`；`Claude` 被誤植到結尾。判定 prompt 不穩定，`.env` 已還原為 69 字元。
 - ✅ **`WjUafw0p528` 最終人工修正**：`Cloud` → `Claude`（3）、`Codes` → `Codex`、`Glock Bots` → `Grok Bot`（2）、`DUIT` → `Duet`、結尾 → `科技兔的頻道`；API 快取命中、203 幀；備份見 `storage/backups/*.bak-20261213-193340`／`195226`／`195428`。
+- ✅ **背景處理鎖改為 per-video**（`feat/per-video-processing-lock`，未合併）：`processing_lock` → `get_video_processing_lock(video_id)`；同一影片（含不同畫質／URL 形式）仍序列化，不同影片可並行；metadata 在取鎖前抓取。新增 `tests/test_per_video_processing_lock.py` 4 項，後端 **225 passed**；runtime 實測（port 8010）見第 5 節。詳見 `docs/TODO.md` #35。
 
 ---
 
@@ -87,7 +89,7 @@
 - **專案流程**：依 `CLAUDE.md`——從 `main` 切分支、先寫失敗測試、改完跑 `cd backend && uv run pytest -q`、同步文件。
 - **環境**：後端 `uv run`（Python 3.11.12）、ffmpeg 8.1.1、Node 24；所有 Python 指令加 `uv run`。
 - **分支現況**：目前是 `docs/handoff-head-bd2e231`；`main` 在 `bd2e231`，已包含 R1–R12、Whisper glossary prompt／替換表／per-video／manual revision 與文件。
-- **全域處理鎖**：`process_video_task` 一次只跑一個 job；不同影片也會排隊。若需要並行，改成 per-video+quality 鎖。
+- **Per-video 處理鎖**：`process_video_task` 以 `get_video_processing_lock(video_id)` 序列化同一影片的 job（含不同畫質／URL 形式），不同影片可並行。metadata（yt-dlp）在取鎖前抓取，因此同影片的並行請求會各自抓一次 metadata（唯讀）。鎖物件不回收，跨程序無保護（多 worker 仍會互撞）。粒度用 per-video 而非 per-video+quality：`storage/videos/`、`storage/subtitles/`、`storage/audio/` 都只以 video_id 區分。
 - **刪除保護**：處理中的影片 DELETE 回 409；檢查與刪除之間仍有極小時序窗口。
 - **靜態檔案**：只公開 `frames/`、`subtitles/`；`videos/`、`results/`、`audio/` 不可直接 GET。
 - **CORS**：只允許 `ALLOWED_ORIGINS`（預設 localhost:3000、127.0.0.1:3000）；其他 port 要設定環境變數。
@@ -120,6 +122,7 @@
 - **並行序列化已實測**：兩個 720p job 的時間戳顯示第二個在第一個完成後 0.0005s 才開始；最終 frames 與 signature 一致，沒有混合或殘留。
 - **R5 ffmpeg 局部失敗已實測**：單一 timestamp 失敗時 frames 少一張，但 `frame["index"]` 對齊，字幕與翻譯不位移；測試以模擬 `ffmpeg.Error` 觸發，不是損壞影片。
 - **`WjUafw0p528` 最終結果**：203 幀；`Cloud`／`Codes`／`Glock`／`DUIT` 皆為 0；`Claude` 3、`Codex` 3、`Grok Bot` 2、`Duet` 1、`科技兔` 1；API 同參數回「已載入完整快取結果」。
+- **Per-video 鎖已 runtime 驗證**（port 8010，另起 uvicorn，不動 Herdr 的 8000）：`WjUafw0p528` 與 `IAv0Yi5aDGA` 同時送出 → 兩個 job 的 `prepare` 相隔 1.5 ms、metadata 時段重疊（14.146–18.846 與 14.147–19.729），都 completed、命中完整快取（203／364 幀）。舊全域鎖下第二個 job 的 `prepare` 會在第一個 complete 之後。同影片兩個 1080p 請求：metadata 並行、processing 依鎖序列化，皆 completed、203 幀；因快取命中只需毫秒，runtime 無法直接觀察互斥區間，同影片互斥由單元測試（sleep＋重疊計數）證明。
 
 ---
 
@@ -145,13 +148,16 @@
 | 把 generic `Claude` 放進 glossary | 會把「科技兔」聽成 `Claude`；已從 `.env` 移除 |
 | 把 `Cloud=Claude`／`Codes=Codex` 放進全域替換 | 會在一般語境（cloud computing、codes）誤改；只建議 per-video |
 | 把 per-video 詞放進全域替換 | 會影響其他影片；只放在 `storage/glossary/{video_id}.json` |
+| 把 per-video 鎖改回全域 `processing_lock` | 不同影片又會互相排隊；R6 只需要同一 video_id 互斥 |
+| 用 per-`video_id:quality` 鎖 | 同影片不同畫質仍共用 `videos/`、`subtitles/`、`audio/` 路徑，會互撞 |
 
 ---
 
 ## 8. 建議下一步
 
-1. **若需要並行處理**：把 `processing_lock` 改成 per-`video_id:quality` 鎖（`backend/app.py`）— 現在全域鎖會讓不同影片排隊。
+1. **合併 `feat/per-video-processing-lock`**：內容為 per-video 鎖、4 項測試與文件同步；尚未開 PR／合併。
 2. **決定 `HANDOFF.md` 是否進版控**（若不想保留，加入 `.gitignore`）— Review 文件索引已補。
 3. **真人抽聽 15 段 mp3**（`storage/audio/review/IAv0Yi5aDGA_noref_*.mp3`）— 已完成第二次 ASR 交叉檢查；#14 命名變體待確認。
 4. **Per-video 替換表**：已實作 `storage/glossary/{video_id}.json`（與全域合併、per-video 優先）；下一步是決定是否加 UI／API 欄位。
 5. **可選：用真實損壞影片重現 ffmpeg 失敗** — 目前以模擬 `ffmpeg.Error` 驗證；真實損壞影片尚未測試。
+6. **可選：跨程序鎖** — 目前 per-video 鎖只在單一 uvicorn 程序內有效；若改多 worker 部署，需要用檔案鎖或外部鎖。

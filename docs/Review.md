@@ -179,9 +179,10 @@
 | R5、R7 | ✅ 已合併 | #26 | `9d1b141` |
 | R10、R11、R12 | ✅ 已合併 | #27 | `c84da15` |
 
-- 後端測試：R1–R12 修正當時 194 passed；目前 **211 passed**（含後續 Whisper glossary prompt／替換表）。前端 **21 passed**。
+- 後端測試：R1–R12 修正當時 194 passed；目前 **225 passed**（含後續 Whisper glossary prompt／替換表、manual revision、per-video 鎖）。前端 **21 passed**。
 - 表中是 PR head commit；merge commit 見各 PR。
-- 未以 runtime 重現的項目（R4／R6／R8 並行時序、R5 的 ffmpeg 失敗）仍以「Not verified」章節為準。
+- **R6 後續（2026-12-13）**：全域 `processing_lock` 已改為 per-video 鎖，不同影片可並行、同影片仍序列化；理由與驗證見 `docs/TODO.md` #35。R6 的同影片互斥仍成立，但保護單位從「所有 job」縮小到「同一 video_id」。
+- 未以 runtime 重現的項目（R4／R8 的完整時序、R5 的 ffmpeg 失敗）仍以「Not verified」章節為準；R6 已補 runtime 測試（見 #35）。
 
 ## Not verified / out of scope
 
