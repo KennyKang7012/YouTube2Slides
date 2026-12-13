@@ -1,6 +1,6 @@
 # Handoff 交接文檔
 
-> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 20:51` ｜ 分支：`docs/handoff-head-047a8aa` ｜ 撰寫時 HEAD：`047a8aa`（main）
+> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 20:56` ｜ 分支：`feat/whisper-manual-revision-protection` ｜ 撰寫時 HEAD：`a281449`（main）
 
 ---
 
@@ -26,7 +26,7 @@
   - R4／R6／R8 → PR #25（`64e25d1`）
   - R5／R7 → PR #26（`9d1b141`）
   - R10／R11／R12 → PR #27（`c84da15`）
-- ✅ **測試**：後端 **216 passed**、前端 **21 passed**。
+- ✅ **測試**：後端 **221 passed**、前端 **21 passed**。
 - ✅ **Review 文件**：PR #22 已合併（merge commit `d245d50`）；`docs/Review.md` 有修復狀態表，review skill 已改為回歸檢查。
 - ✅ **文件索引**：`docs/Review.md` 已加入 README「文件」與 CLAUDE.md「文件索引」。
 - ✅ **修正後 E2E（360p 短片）**：`jNQXAC9IVRw`、6 張影格、6/6 字幕對齊、同參數命中完整快取 — `storage/results/jNQXAC9IVRw_360.json`
@@ -42,6 +42,7 @@
 - ✅ **IAv0Yi5aDGA Cloud 修正**：`Cloud`／`Cloud.md` 共 9 處 → `Claude`／`CLAUDE.md`；來源、翻譯、結果 JSON（364 幀）已同步；備份 `storage/backups/*.bak-20261213-201627`。
 - ✅ **並行競態 runtime 測試**：`jNQXAC9IVRw` 720p 同時送 `middle`／`start` 兩個完整處理請求；第二個 job 在第一個完成後 **0.0005s** 才開始，兩者 completed、各 6 幀；最終結果 6 幀、0 缺檔、frames 目錄 6 張（無殘留）。
 - ✅ **ffmpeg 局部失敗 runtime 測試**：`jNQXAC9IVRw` 3 個 timestamps，其中 9999s 模擬 `ffmpeg.Error`；frames 2 張（index 1、3），字幕 A／C、翻譯 甲／丙 正確對齊；其他 timestamp 用真 ffmpeg。
+- ✅ **Whisper manual revision 保護**：sidecar 記錄 `sha256`／`manual_revision`；provider 不同仍沿用人工修正；覆寫前備份到 `storage/backups/`；`IAv0Yi5aDGA`／`WjUafw0p528` 已標記。
 - ✅ **`WjUafw0p528` 首次測試（69 字元 prompt）**：1080p、Groq、zh-TW、大綱；221 幀；`Codex`／`Antigravity` 正確，但比較句仍是 `Cloud, Codes, Glockbot, Antigravity`。
 - ✅ **加入 `Claude`／`Grok Bot`（87 字元）重轉**：203 幀；`Glockbot` → `Glock Bots`；`Claude` 被誤植到結尾。判定 prompt 不穩定，`.env` 已還原為 69 字元。
 - ✅ **`WjUafw0p528` 最終人工修正**：`Cloud` → `Claude`（3）、`Codes` → `Codex`、`Glock Bots` → `Grok Bot`（2）、`DUIT` → `Duet`、結尾 → `科技兔的頻道`；API 快取命中、203 幀；備份見 `storage/backups/*.bak-20261213-193340`／`195226`／`195428`。
@@ -85,11 +86,12 @@
 
 - **專案流程**：依 `CLAUDE.md`——從 `main` 切分支、先寫失敗測試、改完跑 `cd backend && uv run pytest -q`、同步文件。
 - **環境**：後端 `uv run`（Python 3.11.12）、ffmpeg 8.1.1、Node 24；所有 Python 指令加 `uv run`。
-- **分支現況**：目前是 `docs/handoff-head-047a8aa`；`main` 在 `047a8aa`，已包含 R1–R12、Whisper glossary prompt／替換表／per-video 與文件。
+- **分支現況**：目前是 `feat/whisper-manual-revision-protection`；`main` 在 `a281449`，已包含 R1–R12、Whisper glossary prompt／替換表／per-video 與文件。
 - **全域處理鎖**：`process_video_task` 一次只跑一個 job；不同影片也會排隊。若需要並行，改成 per-video+quality 鎖。
 - **刪除保護**：處理中的影片 DELETE 回 409；檢查與刪除之間仍有極小時序窗口。
 - **靜態檔案**：只公開 `frames/`、`subtitles/`；`videos/`、`results/`、`audio/` 不可直接 GET。
 - **CORS**：只允許 `ALLOWED_ORIGINS`（預設 localhost:3000、127.0.0.1:3000）；其他 port 要設定環境變數。
+- **Manual revision**：sidecar 有 `sha256`／`manual_revision`；provider 不同仍沿用人工修正；覆寫前備份到 `storage/backups/`；強制重轉需刪除 `.whisper.srt` 與 `.whisper.json`。
 - **執行中的服務**：Herdr pane `t21` 後端（8000）、`t22` 前端（3000）。切換 git 分支會觸發 uvicorn reload，工作區的程式碼會跟著變。
 
 ---
@@ -101,7 +103,7 @@
 - **12 項 finding 全部完成程式碼對照並修正**；對照表見 `docs/Review.md` 的「修復狀態」。
 - **R2 的 `file://` 不適用**：yt-dlp 預設拒絕；但 `http(s)` 內網 SSRF 已實測成立（`http://127.0.0.1:8000/health` 被 generic extractor 抓取）。
 - **標題亂碼不是專案 bug**：API、result JSON、SRT、前端都正常；先前是 curl → cp950 console 的解碼假象。
-- **測試**：後端 **216 passed**、前端 21 passed。
+- **測試**：後端 **221 passed**、前端 21 passed。
 - **E2E 快取行為**：第二次請求重用影片／字幕／截圖，只重跑翻譯與大綱；`translation.status=complete`、`cache.mode=partial`。
 - **Groq Whisper 已實測**：`IAv0Yi5aDGA.zh.whisper.json` 為 `{provider: "groq", language: "zh", raw_language: "Chinese"}`；結果 `subtitles` key 為 `zh`。
 - **R5 真實資料對齊**：`IAv0Yi5aDGA` 的 364 張影格與 Whisper SRT 段落 **364/364 一致**；`jNQXAC9IVRw` 6/6。
@@ -126,7 +128,6 @@
 - [ ] **`HANDOFF.md` 是否進版控** — 卡在：目前已進 repo；若不想保留，需加入 `.gitignore`；需：使用者決定 — **待確認**
 - [ ] **IAv0 15 段仍待真人聽音檔** — 卡在：已完成第二次 ASR＋人工字幕交叉檢查，但沒有真人逐段聽；#14 命名變體也待確認；需：使用者抽聽 `storage/audio/review/*.mp3` — **待確認**
 - [ ] **Per-video 檔案需人工維護** — 卡在：沒有 UI／API，需手動建立 `storage/glossary/{video_id}.json`；需：決定是否加 UI 或維持檔案式 — **待確認**
-- [ ] **重新轉錄可能覆寫人工修正** — 卡在：若 `.whisper.srt`／sidecar 被刪除、provider 更換或走不同路徑，會重新轉錄；需：決定是否把校正版視為正式來源並加保護 — **待確認**
 - [ ] **其他 AI provider 未實測** — 卡在：Claude／Gemini／Ollama 的翻譯／大綱路徑沒有 E2E；需：可用金鑰與排定測試 — **待確認**
 
 ---

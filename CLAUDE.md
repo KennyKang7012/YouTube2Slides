@@ -120,6 +120,7 @@ TRANSLATION_RETRY_BACKOFF=1,2  # 退避秒數（逗號分隔，0-60）
 - **字幕解析無狀態**：`SubtitleProcessor` 不保存 `segments`，`get_keyframe_timestamps()`／`get_subtitle_at_time()` 需顯式傳入
 - **Whisper glossary**：`audio_transcription.resolve_whisper_prompt()` 讀取 `WHISPER_GLOSSARY`，去重、截斷後作為 `prompt` 傳給 OpenAI／Groq；未設定時不傳。偵測到 prompt 回顯（靜音／音樂段落）時自動重試一次不帶 prompt
 - **Whisper 後處理替換**：`resolve_whisper_replacements()` 讀取 `WHISPER_GLOSSARY_REPLACEMENTS`（`wrong=right`），在 prompt 回顯處理後套用到全文與 segments；長字優先、區分大小寫。`transcribe_video` 會再合併 `storage/glossary/{video_id}.json`，同名 key 以 per-video 為準
+- **Whisper manual revision 保護**：sidecar 記錄 `sha256`／`manual_revision`；手動修改或 provider 不同仍沿用人工修正；覆寫前備份到 `storage/backups/`；強制重轉需刪除 `.whisper.srt` 與 `.whisper.json`
 - **影格／字幕對齊**：`extract_frames_with_subtitles()` 與 `apply_translated_subtitles()` 都以 `frame["index"]` 對應原始 timestamp；ffmpeg 失敗少一張時不會位移
 - **完整快取影格檢查**：`cached_frames_exist()` 驗證所有 frame 檔存在；缺失時不服務 full cache，改走重跑
 - **AI 翻譯觸發條件**（`process_video_task()`）: 需要 `request.generate_outline and request.ai_provider` 同時為真；否則使用 Google Translate
