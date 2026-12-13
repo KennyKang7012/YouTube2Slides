@@ -44,6 +44,7 @@
 - `HANDOFF.md` 更新修正後 E2E 結果、修復狀態與待確認事項。
 - 新增 `docs/herdr_tui_vs_herdr_core.md`：記錄 Herdr TUI（`HERDR_ENV`）與 Herdr App + herdr-core（`HC_TERMINAL_ID`）的差異、判斷方式與本專案規則；並補上一般終端／Herdr TUI／herdr-core 的三態偵測（Bash／PowerShell，`HC_TERMINAL_ID` > `HERDR_ENV` > 一般終端）。README／CLAUDE.md 文件索引同步。純文件變更，未改程式碼。
 - `CLAUDE.md` 與 `docs/herdr_tui_vs_herdr_core.md` 補上 Coding Agent 啟動時的條件式確認規則：先讀專案規範與文件，再依 Herdr App／Herdr TUI／一般終端三態偵測套用對應 CLI 與啟動方式。
+- 修正 `docs/herdr_tui_vs_herdr_core.md` 四處與三態規則不一致的敘述：Herdr TUI 的使用情形、`hc ls` 不能判斷程序身分、CLI 不可一律用 `hc`、`hc` 找不到時的原因與處理。
 
 ### Tests
 
