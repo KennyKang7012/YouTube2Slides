@@ -205,6 +205,7 @@
 
 ### 14. 翻譯輸出套 OpenCC（L2） — ⏸ 需決策
 
+- **2026-12-13 GLM 完整 job**：`5xuQ1HxImuY` partial reprocess（重用 89 幀與 `.zh.tw.srt`）：總計 1m37s、翻譯 89/89（80.6s）、`complete`、0 失敗、0 真正簡體；大綱 1,885 字、12.5s 完整。與 deepseek 32/89 段相同；差異主要為標點（11 段半形逗號）與台灣用語。
 - **2026-12-13 GLM 翻譯對照**：`glm-5.2:cloud` 對同一份 89 段來源：79.2s、89/89、0 失敗、全繁體（s2t 2 字皆誤判）。與 deepseek 27/89 相同；差異主要為標點（13 段半形逗號 vs 3）與台灣用語（`影片` 27／`視頻` 0、`專案` 4／`項目` 1；deepseek 為 12／15、0／5）。#24／#25／#27 較直譯；#28 GLM 正確（省時間）、deepseek 錯（花時間）。未測 GLM 大綱與完整 job。
 - **2026-12-13 Ollama 完整影片 E2E**：`5xuQ1HxImuY`（488s，無 YouTube 字幕）走 Groq Whisper 89 段 → L3 繁化 83/89 → Ollama 翻譯 89/89（2m05s、`complete`、0 失敗）→ 89 幀 → 大綱 833 字；總計 3m16s。譯文 `s2t` 僅 2 字變動（`裡面`、`只是`，皆 OpenCC 誤判），**0 個真正簡體殘留**。殘留問題是 ASR 專有名詞（`Gimini`／`ChapT`／`ChetPT`／`ClaudeCode`／`CloudOps`）與 `#74` 重複幻覺，屬 Whisper／glossary 範疇。結果：`storage/results/5xuQ1HxImuY_360.json`。
 - **2026-12-13 Ollama smoke**：`deepseek-v4.1-flash:cloud` 以 10 段英文字幕翻 `zh-TW`：2 批、7.5s、10/10 成功、0 failures，OpenCC `s2t` 可轉換字元 **0**（全繁體）；大綱（前 15 段字幕）10.6s、1,374 字、1,863 tokens。`/api/ai-providers` 回 `openai/gemini/ollama`，`/api/ollama/models` 回 5 個 cloud 模型。樣本小，不能證明長篇或技術文本不會殘留簡體，但這條路徑可用。
