@@ -1,6 +1,6 @@
 # Handoff 交接文檔
 
-> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 22:42` ｜ 分支：`docs/glm-full-job-result` ｜ main HEAD：以 `git log --oneline -1` 為準（不寫死 hash）
+> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 22:47` ｜ 分支：`docs/deepseek-backup-path` ｜ main HEAD：以 `git log --oneline -1` 為準（不寫死 hash）
 
 ---
 
@@ -48,7 +48,7 @@
 - ✅ **`WjUafw0p528` 首次測試（69 字元 prompt）**：1080p、Groq、zh-TW、大綱；221 幀；`Codex`／`Antigravity` 正確，但比較句仍是 `Cloud, Codes, Glockbot, Antigravity`。
 - ✅ **加入 `Claude`／`Grok Bot`（87 字元）重轉**：203 幀；`Glockbot` → `Glock Bots`；`Claude` 被誤植到結尾。判定 prompt 不穩定，`.env` 已還原為 69 字元。
 - ✅ **`WjUafw0p528` 最終人工修正**：`Cloud` → `Claude`（3）、`Codes` → `Codex`、`Glock Bots` → `Grok Bot`（2）、`DUIT` → `Duet`、結尾 → `科技兔的頻道`；API 快取命中、203 幀；備份見 `storage/backups/*.bak-20261213-193340`／`195226`／`195428`。
-- ✅ **GLM 完整 job（2026-12-13，`5xuQ1HxImuY`，partial cache）**：重用影片／Whisper `.tw.srt`／89 幀，重跑翻譯與大綱：總計 **1m37s**、翻譯 **80.6s**、89/89、`complete`、0 失敗；大綱 **1,885 字**、12.5s、三章完整。譯文 `s2t` 2 字皆誤判（`面`／`只`）；11 段半形逗號；台灣用語比 deepseek 一致（`影片` 27／`視頻` 0、`專案` 4／`項目` 1）。結果檔已更新為 GLM；deepseek 版本備份在 `C:\Users\Elan\.claude\jobs\2f520f9c\tmp\deepseek_5xuQ1HxImuY_*`。
+- ✅ **GLM 完整 job（2026-12-13，`5xuQ1HxImuY`，partial cache）**：重用影片／Whisper `.tw.srt`／89 幀，重跑翻譯與大綱：總計 **1m37s**、翻譯 **80.6s**、89/89、`complete`、0 失敗；大綱 **1,885 字**、12.5s、三章完整。譯文 `s2t` 2 字皆誤判（`面`／`只`）；11 段半形逗號；台灣用語比 deepseek 一致（`影片` 27／`視頻` 0、`專案` 4／`項目` 1）。結果檔已更新為 GLM；deepseek 版本備份在 `storage/backups/5xuQ1HxImuY_360.json.bak-20261213-2246-deepseek`、`storage/backups/5xuQ1HxImuY.zh-TW.translated.srt.bak-20261213-2246-deepseek`、`storage/backups/5xuQ1HxImuY.zh-TW.translated.meta.json.bak-20261213-2246-deepseek`（要還原就複製回原路徑）。
 - ✅ **Ollama 大綱 token 修正（`fix/ollama-outline-token-budget`）**：`ai_outline._generate_with_ollama` 的 `num_predict` 2000→8000。`glm-5.2:cloud` 的 thinking tokens 原本用盡 2000，大綱在 465 字截斷；修正後 service 實測 8.6s、1,421 字、三章完整。新增 1 項測試，後端 **235 passed**。詳見 `docs/TODO.md` #36。
 - ✅ **GLM 大綱實測（2026-12-13）**：同一支影片 89 段、同一 prompt：修正前 6.5s／465 字截斷（`eval_count=2000`）；修正後 8.6s／1,421 字／三章完整（`eval_count=2101`，含 thinking）。診斷也確認 `num_predict=8000` 或 `think=false` 都能完整輸出。
 - ✅ **GLM 翻譯對照（2026-12-13，`glm-5.2:cloud`）**：同一份 `5xuQ1HxImuY` 89 段來源，zh→zh-TW：**79.2s、89/89、0 失敗、全繁體**（s2t 2 字皆誤判）。與 `deepseek-v4.1-flash:cloud` 相比 27/89 段完全相同，差異主要是標點（GLM 13 段半形逗號 vs DS 3）與台灣用語（GLM `影片` 27／`視頻` 0、`專案` 4／`項目` 1；DS `影片` 12／`視頻` 15、`專案` 0／`項目` 5）。語意取捨：#24／#25／#27 較直譯，#28 GLM 正確（省時間）、DS 錯（花時間）。ASR 專有名詞錯誤仍在。
