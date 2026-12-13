@@ -14,6 +14,7 @@ from typing import Dict, Optional, Tuple
 from openai import OpenAI
 from groq import Groq
 
+from services.chinese_conversion import convert_srt_file, is_chinese_language
 from services.language_codes import normalize_language
 
 # OpenAI whisper-1 caps the prompt at 224 tokens; this conservative character
@@ -405,6 +406,35 @@ class AudioTranscriptionService:
 
         return str(srt_path)
 
+    def ensure_traditional_transcript(
+        self,
+        video_id: str,
+        language: str,
+        srt_path: str,
+    ) -> str:
+        """Return a `.tw.srt` s2tw copy for Chinese; otherwise the raw path.
+
+        The raw `.whisper.srt` stays the source of truth: manual revisions and
+        the sha256 marker are based on it, and the derived file is regenerated
+        from the current raw content every time so edits propagate.
+        """
+        if not is_chinese_language(language):
+            return srt_path
+        source = Path(srt_path)
+        if not source.exists():
+            return srt_path
+        target = self.subtitle_dir / f"{video_id}.{language}.tw.srt"
+        try:
+            changed = convert_srt_file(source, target)
+        except Exception as e:
+            print(f"[Whisper] Failed to write traditional transcript {target}: {e}")
+            return srt_path
+        print(
+            f"[Whisper] Traditional subtitle written: {target.name} "
+            f"({changed} segments converted)"
+        )
+        return str(target)
+
     def _format_timestamp_srt(self, seconds: float) -> str:
         hours = int(seconds // 3600)
         minutes = int((seconds % 3600) // 60)
@@ -457,9 +487,15 @@ class AudioTranscriptionService:
         detected_lang = normalize_language(raw_lang)
         if detected_lang != raw_lang:
             print(f"[Whisper] Language normalized: {raw_lang!r} -> {detected_lang!r}")
-        srt_path = self.save_transcription_as_srt(transcription, video_id, detected_lang)
+        raw_srt_path = self.save_transcription_as_srt(
+            transcription, video_id, detected_lang
+        )
+        srt_path = self.ensure_traditional_transcript(
+            video_id, detected_lang, raw_srt_path
+        )
+        # Marker hashes the raw transcript; the .tw.srt file is derived.
         self._write_whisper_marker(
-            video_id, detected_lang, provider, raw_lang, srt_path=srt_path
+            video_id, detected_lang, provider, raw_lang, srt_path=raw_srt_path
         )
 
         try:
@@ -469,6 +505,7 @@ class AudioTranscriptionService:
 
         return {
             'subtitle_path': srt_path,
+            'raw_subtitle_path': raw_srt_path,
             'language': detected_lang,
             'duration': transcription['duration'],
             'segments_count': len(transcription['segments'])
