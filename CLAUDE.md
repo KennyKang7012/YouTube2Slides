@@ -64,6 +64,7 @@ OPENAI_REASONING_EFFORT=medium  # none/low/medium/high/xhigh/max
 ANTHROPIC_API_KEY=...    # AI 翻譯/大綱（Claude）
 GEMINI_API_KEY=...       # AI 翻譯/大綱（Gemini）
 GROQ_API_KEY=...         # Whisper 語音辨識（Groq，更快速）
+WHISPER_GLOSSARY=...     # 選填；逗號/換行分隔的專有名詞，作為 Whisper prompt（上限 240 字元）
 OLLAMA_BASE_URL=...      # Ollama daemon（:cloud 也走這裡，預設 http://localhost:11434）
 OLLAMA_CLOUD_ONLY=true   # 只允許雲端模型（tag 含 cloud）；embedding 一律排除
 OLLAMA_DEFAULT_MODEL=... # API 未指定 ai_model 時的預設（UI 會送自己的選擇）
@@ -116,6 +117,7 @@ TRANSLATION_RETRY_BACKOFF=1,2  # 退避秒數（逗號分隔，0-60）
 - **背景處理序列化**：`process_video_task` 以 `processing_lock` 一次只處理一個 job，避免 frames／results 被並行覆寫；第二個 job 會排隊
 - **刪除保護**：`DELETE /api/video/{id}` 在該影片有進行中 job 時回 409；`active_video_jobs` 以影片 ID 追蹤
 - **字幕解析無狀態**：`SubtitleProcessor` 不保存 `segments`，`get_keyframe_timestamps()`／`get_subtitle_at_time()` 需顯式傳入
+- **Whisper glossary**：`audio_transcription.resolve_whisper_prompt()` 讀取 `WHISPER_GLOSSARY`，去重、截斷後作為 `prompt` 傳給 OpenAI／Groq；未設定時不傳。偵測到 prompt 回顯（靜音／音樂段落）時自動重試一次不帶 prompt
 - **影格／字幕對齊**：`extract_frames_with_subtitles()` 與 `apply_translated_subtitles()` 都以 `frame["index"]` 對應原始 timestamp；ffmpeg 失敗少一張時不會位移
 - **完整快取影格檢查**：`cached_frames_exist()` 驗證所有 frame 檔存在；缺失時不服務 full cache，改走重跑
 - **AI 翻譯觸發條件**（`process_video_task()`）: 需要 `request.generate_outline and request.ai_provider` 同時為真；否則使用 Google Translate

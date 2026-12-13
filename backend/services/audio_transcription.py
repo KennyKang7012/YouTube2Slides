@@ -4,6 +4,7 @@ Supports OpenAI (whisper-1) and Groq (whisper-large-v3-turbo)
 """
 import json
 import os
+import re
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -12,6 +13,58 @@ from openai import OpenAI
 from groq import Groq
 
 from services.language_codes import normalize_language
+
+# Whisper prompts are limited (OpenAI: 224 tokens); keep the glossary short.
+MAX_GLOSSARY_CHARS = 240
+
+
+def _normalize_prompt_text(text: str) -> str:
+    return re.sub(r"[^0-9a-z一-鿿]+", "", (text or "").lower())
+
+
+def _echoes_prompt(text: str, prompt: Optional[str]) -> bool:
+    """Detect Whisper echoing the prompt on silent/music-only audio."""
+    if not prompt:
+        return False
+    normalized_text = _normalize_prompt_text(text)
+    normalized_prompt = _normalize_prompt_text(prompt)
+    if not normalized_text or not normalized_prompt:
+        return False
+    return normalized_text.startswith(
+        normalized_prompt[:16]
+    ) or normalized_text.startswith("propernouns")
+
+
+def resolve_whisper_prompt() -> Optional[str]:
+    """Build an optional Whisper prompt from the WHISPER_GLOSSARY env var."""
+    raw = os.getenv("WHISPER_GLOSSARY", "").strip()
+    if not raw:
+        return None
+
+    terms = []
+    seen = set()
+    for term in re.split(r"[,;|\n]+", raw):
+        term = term.strip()
+        key = term.lower()
+        if term and key not in seen:
+            seen.add(key)
+            terms.append(term)
+
+    selected = []
+    for term in terms:
+        candidate = "Proper nouns: " + ", ".join(selected + [term]) + "."
+        if len(candidate) > MAX_GLOSSARY_CHARS:
+            break
+        selected.append(term)
+
+    if len(selected) < len(terms):
+        print(
+            f"[Whisper] Glossary prompt truncated: "
+            f"kept {len(selected)}/{len(terms)} terms"
+        )
+    if not selected:
+        return None
+    return "Proper nouns: " + ", ".join(selected) + "."
 
 
 class AudioTranscriptionService:
@@ -64,7 +117,8 @@ class AudioTranscriptionService:
         audio_path: str,
         api_key: Optional[str] = None,
         language: Optional[str] = None,
-        provider: str = "openai"
+        provider: str = "openai",
+        prompt: Optional[str] = None,
     ) -> Dict:
         """
         Transcribe audio using Whisper API
@@ -74,15 +128,29 @@ class AudioTranscriptionService:
             api_key: API key (falls back to OPENAI_API_KEY / GROQ_API_KEY env var)
             language: Language code (e.g., 'en', 'zh', 'ja'). Auto-detect if None.
             provider: "openai" or "groq"
+            prompt: Optional glossary prompt to bias proper-noun spelling
 
         Returns:
             Dict with transcription text and segments
         """
-        try:
+        def call(prompt_arg: Optional[str]) -> Dict:
             if provider == "groq":
-                return self._transcribe_with_groq(audio_path, api_key, language)
-            else:
-                return self._transcribe_with_openai(audio_path, api_key, language)
+                return self._transcribe_with_groq(
+                    audio_path, api_key, language, prompt=prompt_arg
+                )
+            return self._transcribe_with_openai(
+                audio_path, api_key, language, prompt=prompt_arg
+            )
+
+        try:
+            result = call(prompt)
+            if prompt and _echoes_prompt(result.get("text", ""), prompt):
+                print(
+                    "[Whisper] Prompt echo detected; "
+                    "retrying without glossary prompt"
+                )
+                result = call(None)
+            return result
         except Exception as e:
             raise Exception(f"Whisper transcription failed: {str(e)}")
 
@@ -90,7 +158,8 @@ class AudioTranscriptionService:
         self,
         audio_path: str,
         api_key: Optional[str],
-        language: Optional[str]
+        language: Optional[str],
+        prompt: Optional[str] = None,
     ) -> Dict:
         used_api_key = api_key or self.openai_api_key
         if not used_api_key:
@@ -98,13 +167,16 @@ class AudioTranscriptionService:
 
         client = OpenAI(api_key=used_api_key)
         with open(audio_path, 'rb') as audio_file:
-            transcription = client.audio.transcriptions.create(
-                model="whisper-1",
-                file=audio_file,
-                response_format="verbose_json",
-                timestamp_granularities=["segment"],
-                language=language
-            )
+            kwargs = {
+                "model": "whisper-1",
+                "file": audio_file,
+                "response_format": "verbose_json",
+                "timestamp_granularities": ["segment"],
+                "language": language,
+            }
+            if prompt:
+                kwargs["prompt"] = prompt
+            transcription = client.audio.transcriptions.create(**kwargs)
 
         return {
             'text': transcription.text,
@@ -117,7 +189,8 @@ class AudioTranscriptionService:
         self,
         audio_path: str,
         api_key: Optional[str],
-        language: Optional[str]
+        language: Optional[str],
+        prompt: Optional[str] = None,
     ) -> Dict:
         used_api_key = api_key or self.groq_api_key
         if not used_api_key:
@@ -125,12 +198,15 @@ class AudioTranscriptionService:
 
         client = Groq(api_key=used_api_key)
         with open(audio_path, 'rb') as audio_file:
-            transcription = client.audio.transcriptions.create(
-                model="whisper-large-v3-turbo",
-                file=audio_file,
-                response_format="verbose_json",
-                language=language
-            )
+            kwargs = {
+                "model": "whisper-large-v3-turbo",
+                "file": audio_file,
+                "response_format": "verbose_json",
+                "language": language,
+            }
+            if prompt:
+                kwargs["prompt"] = prompt
+            transcription = client.audio.transcriptions.create(**kwargs)
 
         return {
             'text': transcription.text,
@@ -210,7 +286,12 @@ class AudioTranscriptionService:
         """
         audio_path = self.extract_audio_from_video(video_path, video_id)
 
-        transcription = self.transcribe_audio(audio_path, api_key, language, provider)
+        prompt = resolve_whisper_prompt()
+        if prompt:
+            print(f"[Whisper] Using glossary prompt ({len(prompt)} chars)")
+        transcription = self.transcribe_audio(
+            audio_path, api_key, language, provider, prompt=prompt
+        )
 
         # Whisper 回的是語言名稱（Chinese／English）；統一轉成 ISO 639-1，
         # 檔名、subtitles key、翻譯來源與快取鍵才不會各自分裂。

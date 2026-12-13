@@ -5,6 +5,10 @@
 
 ## [2026-12-13]
 
+### Added
+
+- `WHISPER_GLOSSARY`：逗號／換行分隔的專有名詞會作為 OpenAI／Groq Whisper 的 `prompt`，降低產品名與人名拼錯；去重、上限 240 字元，未設定時不傳。若偵測到 prompt 被回顯（靜音／音樂段落），會自動重試一次不帶 prompt。新增 9 項測試。
+
 ### Fixed
 
 - 字幕以 `dangerouslySetInnerHTML` 渲染（R1 XSS）：`SlideViewer.js` 改為純文字節點，避免 YouTube／Whisper／AI 字幕中的 HTML 被執行；`.subtitle-box p` 加 `white-space: pre-wrap` 保留換行。新增 jest 回歸測試（`<img onerror>`、`<script>`）。
@@ -33,7 +37,7 @@
 
 ### Tests
 
-- 後端 **194 passed**（新增 `tests/test_url_validation.py` 18 項、`tests/test_security_hardening.py` 4 項、`tests/test_processing_concurrency.py` 4 項、`tests/test_frame_integrity.py` 3 項、`tests/test_review_cleanup.py` 5 項）。
+- 後端 **203 passed**（新增 `tests/test_url_validation.py` 18 項、`tests/test_security_hardening.py` 4 項、`tests/test_processing_concurrency.py` 4 項、`tests/test_frame_integrity.py` 3 項、`tests/test_review_cleanup.py` 5 項、`tests/test_whisper_glossary.py` 9 項）。
 - 前端 **21 passed**（新增 XSS 回歸測試 1 項）。
 - **E2E（修正後）**：
   - `jNQXAC9IVRw` 360p：6 張影格、6/6 字幕對齊、同參數命中完整快取。
