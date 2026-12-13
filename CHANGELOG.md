@@ -3,6 +3,13 @@
 本專案採用 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/) 的精神，日期格式為 `YYYY-MM-DD`。  
 完整驗收與重現紀錄見 [docs/2026-11-29-change-record.md](docs/2026-11-29-change-record.md)。
 
+## [2026-12-14]
+
+### Added
+
+- 新增專案層級技能包 `.claude/skills/herdr-env-detect/`：跨平台 Bash／PowerShell 偵測 Herdr App + herdr-core、僅 herdr-core、Herdr TUI 與一般終端，輸出可用 CLI 與 `--verify` 版本／server 檢查；含自我測試與 10 項 pytest。
+- `CLAUDE.md` 與 `README.md` 文件索引加入技能包。
+
 ## [2026-12-13]
 
 ### Added
