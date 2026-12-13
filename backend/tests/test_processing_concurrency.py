@@ -44,17 +44,24 @@ def test_subtitle_processor_is_stateless(tmp_path):
     assert parser.get_subtitle_at_time(segments_second, 11.0) == "second"
 
 
-def test_process_video_task_holds_processing_lock(monkeypatch):
+def test_process_video_task_holds_video_lock(monkeypatch):
     job_id = "lock-job"
     _make_job(job_id)
+    video_id = "LockVid0001"
     observed = {}
 
     def fake_get_video_info(url):
-        observed["locked"] = app_module.processing_lock.locked()
+        return {"id": video_id, "title": "lock test", "duration": 1}
+
+    def fake_download(url, quality, progress_callback=None):
+        observed["locked"] = app_module.get_video_processing_lock(video_id).locked()
         raise RuntimeError("stop after lock check")
 
     monkeypatch.setattr(
         app_module.youtube_service, "get_video_info", fake_get_video_info
+    )
+    monkeypatch.setattr(
+        app_module.youtube_service, "download_video", fake_download
     )
 
     app_module.process_video_task(
@@ -63,7 +70,7 @@ def test_process_video_task_holds_processing_lock(monkeypatch):
     )
 
     assert observed["locked"] is True
-    assert app_module.processing_lock.locked() is False
+    assert app_module.get_video_processing_lock(video_id).locked() is False
 
 
 def test_delete_rejects_video_with_active_job():

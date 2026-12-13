@@ -43,6 +43,7 @@
 | ✅ | 32 | Whisper glossary 後處理替換表（`WHISPER_GLOSSARY_REPLACEMENTS`） | P2 |
 | ✅ | 33 | Per-video 替換表（`storage/glossary/{video_id}.json`） | P2 |
 | ✅ | 34 | Whisper manual revision 保護與覆寫前備份 | P1 |
+| ✅ | 35 | 背景處理鎖改為 per-video（不同影片可並行） | P2 |
 
 ---
 
@@ -332,6 +333,7 @@
 - **做法**：新增 `processing_lock`，`process_video_task` 進入時取得、`finally` 釋放；所有背景 job 序列化。代價是第二個 job 會排隊。
 - **驗證**：`test_process_video_task_holds_processing_lock`；實跑連續兩個快取命中的 job 都 `completed`，證明鎖有釋放。
 - **限制**：全域鎖不是 per-video；不同影片也不能並行。若未來要並行處理，需改成 per-video+quality 鎖。
+- **後續**：已由 #35 改為 per-video 鎖；本節保留當時決策與驗證紀錄。
 - **來源**：`docs/Review.md` R6（PR #22）。
 
 ### 25. 刪除與處理競態（R8） — ✅ 完成（`fix/processing-concurrency`）
@@ -421,3 +423,22 @@
 - **驗證**：`tests/test_whisper_manual_revision.py` 5 項；後端 **221 passed**；`IAv0Yi5aDGA`／`WjUafw0p528` sidecar 已補 `manual_revision`＋`sha256`，以 `openai` 請求仍沿用 Groq 的人工修正檔。
 - **限制**：沒有 UI；強制重轉需刪除 `.whisper.srt` 與 `.whisper.json`。
 - **來源**：`IAv0Yi5aDGA`／`WjUafw0p528` 的人工修正經驗。
+
+### 35. 背景處理鎖改為 per-video — ✅ 完成（`feat/per-video-processing-lock`）
+
+- **位置**：`backend/app.py`（`get_video_processing_lock()`、`process_video_task`）
+- **需求**：#24 的全域 `processing_lock` 讓不同影片的 job 也只能排隊；單人使用時不明顯，但同時送兩支影片時第二支要等第一支完整跑完（1080p 可達數分鐘）。
+- **做法**：
+  - `processing_lock` 換成 `video_processing_locks: Dict[str, Lock]`＋guard；`get_video_processing_lock(video_id)` 首次使用時建立。
+  - `process_video_task` 先抓 metadata（唯讀、不寫共用路徑），以回傳的正規 `video_id` 取鎖，再進行快取判斷、下載、字幕、截圖、翻譯與寫結果。
+  - 鎖在 `finally` 釋放；`video_lock` 只在成功 acquire 後才賦值，避免釋放未持有的鎖。
+- **粒度決定**：用 per-video 而非 per-`video_id:quality`。`storage/videos/{video_id}.*`（下載檔）、`storage/subtitles/{video_id}.*`（字幕／Whisper sidecar）、`storage/audio/{video_id}.mp3` 都只以 video_id 區分，同影片不同畫質仍會互撞；per-video 才能全部保護，且不同影片仍可並行。
+- **驗證**：
+  - `tests/test_per_video_processing_lock.py` 4 項：同影片兩 job 不重疊、不同影片可同時進入下載（Barrier）、失敗後鎖釋放、同 video_id 共用同一把鎖。
+  - 後端 **225 passed**。
+  - runtime（port 8010）：`WjUafw0p528` 與 `IAv0Yi5aDGA` 同時送出，`prepare` 相隔 1.5 ms、metadata 時段重疊；兩者 completed、命中完整快取（203／364 幀）。同影片兩個 1080p 請求皆 completed、203 幀。
+- **限制**：
+  - 鎖物件不回收，處理過的影片各留一個 Lock（數十 bytes）；程序重啟即清空。
+  - metadata（yt-dlp）在鎖外，同影片的並行請求會各自抓一次 metadata（讀取、無副作用，但多一次網路請求）。
+  - 跨程序仍無鎖；多個 uvicorn worker／多台機器同時寫同一 storage 不受保護。
+- **來源**：`HANDOFF.md` 建議下一步 #1；`docs/Review.md` R6 的後續。

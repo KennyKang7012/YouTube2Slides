@@ -115,7 +115,7 @@ TRANSLATION_RETRY_BACKOFF=1,2  # 退避秒數（逗號分隔，0-60）
 - **URL 白名單**：`VideoInfoRequest`／`ProcessVideoRequest` 的 `url` 由 `validate_youtube_url()`（`models/schemas.py`）驗證，只接受 http(s) 的 `youtube.com`／子網域與 `youtu.be`；`file://`、內網與其他網域回 422
 - **字幕渲染**：`SlideViewer` 以 React 文字節點渲染字幕，不使用 `dangerouslySetInnerHTML`；HTML 標籤會顯示為文字
 - **CORS／靜態檔案**：CORS 只允許 `ALLOWED_ORIGINS`（預設 `localhost:3000`、`127.0.0.1:3000`），且 `allow_credentials=False`；`/storage` 只掛載 `frames/` 與 `subtitles/`，`videos/`、`results/`、`audio/` 不可直接 GET
-- **背景處理序列化**：`process_video_task` 以 `processing_lock` 一次只處理一個 job，避免 frames／results 被並行覆寫；第二個 job 會排隊
+- **背景處理序列化**：`process_video_task` 以 per-video 鎖（`get_video_processing_lock(video_id)`）序列化同一影片的 job，避免 `videos/`、`subtitles/`、frames／results 被並行覆寫；不同影片可並行。metadata 在取鎖前抓取（唯讀），鎖的 key 是正規化後的 `video_id`，不同 URL 形式仍互斥
 - **刪除保護**：`DELETE /api/video/{id}` 在該影片有進行中 job 時回 409；`active_video_jobs` 以影片 ID 追蹤
 - **字幕解析無狀態**：`SubtitleProcessor` 不保存 `segments`，`get_keyframe_timestamps()`／`get_subtitle_at_time()` 需顯式傳入
 - **Whisper glossary**：`audio_transcription.resolve_whisper_prompt()` 讀取 `WHISPER_GLOSSARY`，去重、截斷後作為 `prompt` 傳給 OpenAI／Groq；未設定時不傳。偵測到 prompt 回顯（靜音／音樂段落）時自動重試一次不帶 prompt
