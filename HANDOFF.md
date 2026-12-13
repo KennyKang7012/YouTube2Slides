@@ -25,6 +25,7 @@
   - R10／R11／R12 → PR #27（`c84da15`）
 - ✅ **測試**：後端 **194 passed**、前端 **21 passed**。
 - ✅ **Review 文件**：PR #22 已合併（merge commit `d245d50`）；`docs/Review.md` 有修復狀態表，review skill 已改為回歸檢查。
+- ✅ **文件索引**：`docs/Review.md` 已加入 README「文件」與 CLAUDE.md「文件索引」。
 - ✅ **修正後 E2E（360p 短片）**：`jNQXAC9IVRw`、6 張影格、6/6 字幕對齊、同參數命中完整快取 — `storage/results/jNQXAC9IVRw_360.json`
 - ✅ **修正後 E2E（1080p＋Groq Whisper）**：`IAv0Yi5aDGA`、364 張 1920×1080、Groq sidecar、翻譯 `complete`（`zh` → `zh-TW`，OpenAI）、大綱 1,747 字、364/364 對齊 — `storage/results/IAv0Yi5aDGA_1080.json`
 
@@ -81,7 +82,6 @@
 ## 6. 待確認事項
 
 - [ ] **`HANDOFF.md` 是否進版控** — 卡在：目前已進 repo；若不想保留，需加入 `.gitignore`；需：使用者決定 — **待確認**
-- [ ] **是否把 `docs/Review.md` 加進 README／CLAUDE 文件索引** — 卡在：目前文件索引未列；需：使用者決定 — **待確認**
 - [ ] **並行與 ffmpeg 失敗的 runtime 重現** — 卡在：只用單元測試與連續 job 驗證，沒有真正的雙執行緒競態與 ffmpeg 失敗實跑；需：安排測試時間 — **待確認**
 - [ ] **Groq Whisper 轉錄品質未逐句校對** — 卡在：E2E 只驗證流程與時間軸對齊，沒有校對錯字；需：人工抽樣或使用者確認 — **待確認**
 - [ ] **其他 AI provider 未實測** — 卡在：Claude／Gemini／Ollama 的翻譯／大綱路徑沒有 E2E；需：可用金鑰與排定測試 — **待確認**
@@ -104,6 +104,6 @@
 ## 8. 建議下一步
 
 1. **若需要並行處理**：把 `processing_lock` 改成 per-`video_id:quality` 鎖（`backend/app.py`）— 現在全域鎖會讓不同影片排隊。
-2. **決定 `HANDOFF.md` 與 Review 文件索引**（`.gitignore`／README、CLAUDE 文件清單）— 避免下次交接找不到。
+2. **決定 `HANDOFF.md` 是否進版控**（若不想保留，加入 `.gitignore`）— Review 文件索引已補。
 3. **可選：抽樣校對 Groq Whisper 轉錄**（`storage/subtitles/IAv0Yi5aDGA.zh.whisper.srt`）— E2E 只驗證對齊，沒有校對錯字。
 4. **可選：runtime 重現並行競態與 ffmpeg 失敗** — 目前 R4／R6／R8／R5 的失敗路徑只有單元測試。
