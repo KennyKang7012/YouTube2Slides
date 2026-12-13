@@ -36,13 +36,15 @@ CI=true npx react-scripts test --watchAll=false
 
 ### Repo-specific traps
 
-1. **分層快取 signature**：`build_request_signature()`（`BASE_SIGNATURE_KEYS` vs 完整簽名）、`full_signature_matches`／`base_signature_matches`、`CACHE_VERSION`、`TRANSLATION_META_VERSION`。檢查 `force_retranslate` 是否同時跳過結果快取與翻譯快取；full-cache 命中是否回驗影格檔存在（`reprocess_translation_and_outline` 有檢查，`should_serve_full_cache` 沒有）。
+> 以下標註「已修」者為 2026-12-13 已修正並合併的歷史風險；審查時當回歸檢查，除非程式碼退回舊寫法，不要重複列為新 finding。
+
+1. **分層快取 signature**：`build_request_signature()`（`BASE_SIGNATURE_KEYS` vs 完整簽名）、`full_signature_matches`／`base_signature_matches`、`CACHE_VERSION`、`TRANSLATION_META_VERSION`。檢查 `force_retranslate` 是否同時跳過結果快取與翻譯快取；完整快取命中是否仍呼叫 `cached_frames_exist()`（R7 已修，確認沒有回歸）。
 2. **partial 語義**：翻譯失敗保留原文、`translation.status="partial"`、不寫翻譯 metadata、完整快取不把 partial 當命中。確認 `is_partial_translation`／`is_legacy_translation_result` 覆蓋所有路徑，避免錯誤結果被快取固化。
 3. **Windows console encoding**：檔案寫入一律 `encoding="utf-8"`；`print()` 中文是否會因 console 編碼（cp950/gbk）出錯。審查時注意任何 `open(...)` 未指定 encoding 的寫入。
 4. **Whisper 命名**：`{video}.{lang}.whisper.srt` vs `{video}.{lang}.srt`（YouTube）；`{video}.{lang}.whisper.json` sidecar marker。`find_reusable_whisper_transcript` 的沿用條件（provider 相符、無標記退回舊命名）。
 5. **frame width / storage**：`resolve_frame_width()`（360→640、480→854、720→1280、1080→1920）、`resolve_frame_quality()`（`FRAME_JPEG_QUALITY`）。1080p storage 約 ×1.82，注意重跑／清快取時舊 1280 影格是否殘留。
-6. **共享單例狀態**：`subtitle_processor`、`frame_extractor`、`translator` 等 module-level 單例。`SubtitleProcessor.segments` 是可變共享狀態，threadpool 並行 job 會互相污染——這是本 repo 既有的高風險點。
-7. **frame/subtitle index 對齊**：`extract_frames_batch` 對 ffmpeg 失敗 `continue`，造成回傳 frames 數量少於 timestamps、index 錯位；後續以清單位址對應字幕會位移。
+6. **共享單例狀態**：`subtitle_processor`、`frame_extractor`、`translator` 等 module-level 單例。`SubtitleProcessor` 已改為無狀態（R4 已修）；確認沒有人重新引入 `self.segments` 或其他跨 job 可變狀態。
+7. **frame/subtitle index 對齊**：`extract_frames_batch` 對 ffmpeg 失敗 `continue` 時，frames 會少於 timestamps；字幕與翻譯必須用 `frame["index"]` 對齊（R5 已修），不要改回清單位置。
 
 ## Severity rubric
 

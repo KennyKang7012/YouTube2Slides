@@ -167,6 +167,22 @@
 
 **未以 runtime 重現**：R4／R6／R8 的並行時序（雙請求、邊處理邊刪除）與 R5 的 ffmpeg 失敗路徑，這次只做程式碼對照，沒有實際觸發。
 
+## 修復狀態（2026-12-13 更新）
+
+12 項 finding 已全部修正並合併至 `main`。
+
+| ID | 狀態 | PR | PR head commit |
+|---|---|---|---|
+| R1、R2 | ✅ 已合併 | #23 | `24edfe0` |
+| R3、R9 | ✅ 已合併 | #24 | `2355566` |
+| R4、R6、R8 | ✅ 已合併 | #25 | `64e25d1` |
+| R5、R7 | ✅ 已合併 | #26 | `9d1b141` |
+| R10、R11、R12 | ✅ 已合併 | #27 | `c84da15` |
+
+- 後端測試 **194 passed**；前端 **21 passed**。
+- 表中是 PR head commit；merge commit 見各 PR。
+- 未以 runtime 重現的項目（R4／R6／R8 並行時序、R5 的 ffmpeg 失敗）仍以「Not verified」章節為準。
+
 ## Not verified / out of scope
 
 - **未執行測試**：本審查為 Read-only 靜態分析，未跑 `cd backend && uv run pytest -q` 或前端 jest；無法確認現有測試全綠。所有「並行／刪除時序／SSRF／XSS」類發現皆為靜態推導，除標明外未以最小重現實跑。
