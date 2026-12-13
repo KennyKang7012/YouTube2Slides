@@ -116,6 +116,8 @@ TRANSLATION_RETRY_BACKOFF=1,2  # 退避秒數（逗號分隔，0-60）
 - **背景處理序列化**：`process_video_task` 以 `processing_lock` 一次只處理一個 job，避免 frames／results 被並行覆寫；第二個 job 會排隊
 - **刪除保護**：`DELETE /api/video/{id}` 在該影片有進行中 job 時回 409；`active_video_jobs` 以影片 ID 追蹤
 - **字幕解析無狀態**：`SubtitleProcessor` 不保存 `segments`，`get_keyframe_timestamps()`／`get_subtitle_at_time()` 需顯式傳入
+- **影格／字幕對齊**：`extract_frames_with_subtitles()` 與 `apply_translated_subtitles()` 都以 `frame["index"]` 對應原始 timestamp；ffmpeg 失敗少一張時不會位移
+- **完整快取影格檢查**：`cached_frames_exist()` 驗證所有 frame 檔存在；缺失時不服務 full cache，改走重跑
 - **AI 翻譯觸發條件**（`process_video_task()`）: 需要 `request.generate_outline and request.ai_provider` 同時為真；否則使用 Google Translate
 - **OpenAI 使用 Responses API**：`client.responses.create()`、預設模型 `gpt-6-sol`、`reasoning_effort` 支援 `none/low/medium/high/xhigh/max`（預設 `medium`）；舊模型（gpt-4o 等）不送 reasoning 參數
 - **翻譯錯誤處理**：`translate_batch()` 與 Google `batch_translate()` 都回傳 `TranslationOutcome`（`services/translation_outcome.py`）。暫時性錯誤重試 3 次（1s、2s；可用 `TRANSLATION_MAX_ATTEMPTS`／`TRANSLATION_RETRY_BACKOFF` 調整）；額度用盡 429／金鑰 401/403 等永久性錯誤**不重試**並中止後續批次。最終失敗的段落保留原文、記進 `failures`，結果 JSON 的 `translation.status` 標為 `partial`，且**不寫翻譯 metadata**（下次重試）；完整結果快取也不會把 partial 當命中。只有前置設定錯誤（如 Ollama 模型未指定）才會穿出給 `app.py` 降級 Google

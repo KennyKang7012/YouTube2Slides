@@ -417,6 +417,28 @@ def should_serve_full_cache(cached, request: ProcessVideoRequest, signature: dic
     return True
 
 
+def cached_frames_exist(cached: dict) -> bool:
+    """A full-cache hit is only valid while every frame file still exists (R7)."""
+    frames = (cached.get("result") or {}).get("frames") or []
+    if not frames:
+        return False
+    return all(Path(frame.get("path") or "").exists() for frame in frames)
+
+
+def apply_translated_subtitles(frames: List[dict], translated_texts) -> None:
+    """Attach translations by the frame's original timestamp index (R5)."""
+    for frame in frames:
+        index = frame.get("index")
+        if (
+            translated_texts is not None
+            and isinstance(index, int)
+            and 1 <= index <= len(translated_texts)
+        ):
+            frame["subtitle_translated"] = translated_texts[index - 1]
+        else:
+            frame.pop("subtitle_translated", None)
+
+
 def translation_info_from_outcome(outcome, provider: str) -> dict:
     """把 TranslationOutcome 轉成寫進結果 JSON 的 `translation` 欄位。"""
     if not outcome.is_partial:
@@ -667,11 +689,7 @@ def reprocess_translation_and_outline(
             message="未啟用 AI 大綱，略過此步驟",
         )
 
-    for i, frame in enumerate(frames):
-        if translated_texts is not None and i < len(translated_texts):
-            frame["subtitle_translated"] = translated_texts[i]
-        else:
-            frame.pop("subtitle_translated", None)
+    apply_translated_subtitles(frames, translated_texts)
 
     cached_result["frames"] = frames
     cached_result["total_frames"] = len(frames)
@@ -909,7 +927,14 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
                     f"[Cache] Previous result for {video_id} predates translation status "
                     "tracking; skipping full cache hit so translation can be verified"
                 )
-            if should_serve_full_cache(cached, request, signature):
+            full_cache_hit = should_serve_full_cache(cached, request, signature)
+            if full_cache_hit and not cached_frames_exist(cached):
+                print(
+                    f"[Cache] Cached frames for {video_id} are missing; "
+                    "falling back to reprocessing"
+                )
+                full_cache_hit = False
+            if full_cache_hit:
                 cached_result = cached.get("result") or {}
                 cached_result["cache"] = {
                     "mode": "cache",
@@ -1269,9 +1294,6 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
             frame_extractor.compress_frame(
                 frame['path'], quality=frame_quality, max_width=frame_width
             )
-            if translated_subtitle_texts and i < len(translated_subtitle_texts):
-                frame['subtitle_translated'] = translated_subtitle_texts[i]
-
             # Report progress every 5 frames or on last frame for more granular updates
             if (i + 1) % 5 == 0 or (i + 1) == total_frames:
                 percent = ((i + 1) / total_frames) * 100
@@ -1282,6 +1304,7 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
                     progress=job_progress,
                     message=f"壓縮影格... {i+1}/{total_frames}"
                 )
+        apply_translated_subtitles(frames_data, translated_subtitle_texts)
         log_job_progress(
             job_id,
             step="frame_optimize",

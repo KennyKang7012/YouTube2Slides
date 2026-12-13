@@ -209,10 +209,12 @@ class FrameExtractor:
             progress_callback=progress_callback
         )
 
-        # Add subtitle text to each frame
-        for i, frame in enumerate(frames):
-            if i < len(subtitles):
-                frame['subtitle'] = subtitles[i]
+        # Attach subtitles by the frame's original timestamp index: a failed
+        # ffmpeg call skips a timestamp, so list positions drift (R5).
+        for frame in frames:
+            index = frame.get('index')
+            if isinstance(index, int) and 1 <= index <= len(subtitles):
+                frame['subtitle'] = subtitles[index - 1]
 
         return frames
 
