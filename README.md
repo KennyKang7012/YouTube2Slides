@@ -45,7 +45,7 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（Ollama 除外，模�
 | `WHISPER_GLOSSARY_REPLACEMENTS` | 選填。Whisper 轉錄後的精確替換表，格式 `wrong=right`，逗號／換行分隔；長字優先、區分大小寫。只用於無歧義的變體（例：`Hurder=Herdr,Glockbot=Grok Bot`）。per-video 可用 `storage/glossary/{video_id}.json` 覆寫 |
 | `OLLAMA_BASE_URL` | Ollama daemon 位址（`:cloud` 模型也經由本機 daemon，預設 `http://localhost:11434`） |
 | `OLLAMA_CLOUD_ONLY` | 設為 `true` 時只列出/允許雲端模型（tag 含 `cloud`，如 `:cloud`、`:31b-cloud`）；embedding 模型一律排除 |
-| `OLLAMA_DEFAULT_MODEL` | API 未指定 `ai_model` 時的預設模型，例如 `deepseek-v4.1-flash:cloud` |
+| `OLLAMA_DEFAULT_MODEL` | API 未指定 `ai_model` 時的預設模型，目前預設 `glm-5.2:cloud`；選擇理由與比較見下方「Ollama 模型選擇建議」 |
 | `TRANSLATION_MAX_ATTEMPTS` | 翻譯暫時性錯誤的重試次數（1–10，預設 `3`）；永久性錯誤（429／401／403）不重試並中止剩餘批次 |
 | `TRANSLATION_RETRY_BACKOFF` | 重試退避秒數，逗號分隔（每個 0–60，預設 `1,2`）；非法值回退預設 |
 | `FRAME_JPEG_QUALITY` | 影格 JPEG 品質 1–100，預設 `85`；1080p 輸出原生寬度後 storage 約 ×1.82，改 `80` 可降到約 ×1.59（503 張實測 2.21 GB → 1.92 GB）。非法值回退 85 |
@@ -57,6 +57,24 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（Ollama 除外，模�
 > 預設值可用 `OPENAI_DEFAULT_MODEL`、`OPENAI_REASONING_EFFORT` 設定；UI 模型欄位可自由輸入，留空或無效值會回退到這兩個預設。
 > Ollama 模型由 UI 或 API 的 `ai_model` 決定，`OLLAMA_DEFAULT_MODEL` 只作為未指定時的後備。
 > Ollama Cloud 模型需先在該機器完成 `ollama signin`，且模型需存在於 `ollama list`；UI 只會列出符合 `OLLAMA_CLOUD_ONLY` 的模型。
+
+### Ollama 模型選擇建議（2026-12-13 實測）
+
+以 `5xuQ1HxImuY`（488 秒、89 段中文，zh→zh-TW）比較兩個已測模型：
+
+| 面向 | `glm-5.2:cloud`（目前預設） | `deepseek-v4.1-flash:cloud`（備選） |
+|---|---|---|
+| 翻譯 | **80.6s、89/89、0 失敗** | 125s、89/89、0 失敗 |
+| 繁體／簡體 | 0 個真正簡體殘留 | 0 個真正簡體殘留 |
+| 台灣用語 | **較一致**：`影片` 27／`視頻` 0、`專案` 4／`項目` 1 | `影片` 12／`視頻` 15、`專案` 0／`項目` 5 |
+| 標點 | 11 段保留半形逗號 | **較好**：3 段半形逗號 |
+| 風格 | 較直譯、貼近原句 | **較順稿**，但 `#28` 出現語意偏移（來源「省時間」→「花時間」） |
+| 大綱 | **1,885 字**、三章完整、細節多 | 833 字、精簡但涵蓋數字細節 |
+| 注意 | thinking 模型，大綱需 `num_predict=8000`（後端已設定） | — |
+
+**預設選 `glm-5.2:cloud`**：產出目標是台灣繁體，GLM 的用語一致性、速度與大綱完整度較好。若要更順的句子與較好的標點，切 `deepseek-v4.1-flash:cloud`；GLM 的半形逗號需要後處理或人工整理。
+
+限制：以上是一支中文科技影片、89 段樣本；其他語言、長篇內容與其他 Ollama 模型尚未驗證。專有名詞錯誤（如 `Gimini`、`ChapT`）來自 Whisper ASR，換模型不會修。UI 會送自己的模型選擇，`OLLAMA_DEFAULT_MODEL` 只影響未指定 `ai_model` 的 API 呼叫；修改 `.env` 後需重啟後端。
 
 ## 🚀 快速啟動說明
 
