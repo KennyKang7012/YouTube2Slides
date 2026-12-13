@@ -6,8 +6,8 @@
 
 本文件記錄 **Herdr TUI**（舊 `herdr` CLI）與 **Herdr App + herdr-core**（`herdr-app` + `hc`）的差異，特別是環境變數與「是否在 Herdr 內」的判斷方式。
 
-- 適用：本專案在 Windows 上由 Herdr App + herdr-core 管理的開發環境。
-- 不適用：Herdr TUI 的 pane／workspace 操作；那套指令與變數不同。
+- 適用：本專案的三態開發環境（Herdr App + herdr-core 為主要、Herdr TUI 為使用者有時使用、一般終端）。
+- 不教：Herdr TUI pane／workspace 的完整指令語法；需要時以 `herdr --help` 為準。
 - 本次為文件變更，未修改程式碼。
 
 ## 結論
@@ -87,7 +87,7 @@ HC_TERMINAL_ID=tX HERDR_ENV=1 bash -c '<上面的 Bash 片段>'                 
    - `herdr-core`：用 `hc`；服務顯示在 Herdr pane；遵守 `CLAUDE.md` 的 `t21`／`t22` 慣例。
    - `herdr-tui`：用 `herdr`；不要用 `hc`；不要修改使用者的 TUI skill／hook。
    - `plain terminal`：照平常方式啟動前後端；不要呼叫 `hc`／`herdr`。
-4. 兩者同時存在或無法判定：以 `HC_TERMINAL_ID` 為準並回報異常（herdr-core#86）；不要猜。
+4. 兩者同時存在或無法判定：以 `HC_TERMINAL_ID` 為準，回報並詢問（herdr-core#86）；不要猜。
 
 ## 官方依據與實測
 
