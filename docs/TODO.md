@@ -41,6 +41,7 @@
 | ✅ | 30 | `TRANSLATION_SIGNATURE_KEYS` 死碼（R12） | P3 |
 | ✅ | 31 | Whisper glossary prompt（`WHISPER_GLOSSARY`） | P2 |
 | ✅ | 32 | Whisper glossary 後處理替換表（`WHISPER_GLOSSARY_REPLACEMENTS`） | P2 |
+| ✅ | 33 | Per-video 替換表（`storage/glossary/{video_id}.json`） | P2 |
 
 ---
 
@@ -401,3 +402,12 @@
 - **驗證**：`tests/test_whisper_replacements.py` 8 項；後端 **211 passed**；Groq 實測 30 秒片段，`Cloud/Codes/Glockbot/AntiGraphity` 全部修正為 `Claude/Codex/Grok Bot/Antigravity`。
 - **限制**：精確字串替換，不做上下文判斷；generic 詞（`Cloud`、`Codes`）可能誤改，建議只用無歧義變體。
 - **來源**：`WjUafw0p528` 的 glossary 測試與人工修正經驗。
+
+### 33. Per-video 替換表（`storage/glossary/{video_id}.json`） — ✅ 完成（`feat/per-video-glossary`）
+
+- **位置**：`backend/services/audio_transcription.py`
+- **需求**：`Cloud=Claude`、`Codes=Codex` 等只在特定影片成立的替換，不能放全域。
+- **做法**：`load_video_replacements()` 讀取 `storage/glossary/{video_id}.json`（JSON object）；`transcribe_video()` 合併全域 `WHISPER_GLOSSARY_REPLACEMENTS` 與 per-video，同名 key 以 per-video 為準；缺檔／壞 JSON／空值忽略。
+- **驗證**：`tests/test_whisper_per_video_glossary.py` 5 項；後端 **216 passed**；`WjUafw0p528.json` 4 組，與全域合併 9 組，30 秒實測 6 hits、壞詞歸零。
+- **限制**：沒有 UI／API 欄位，需手動維護 JSON；檔案在 `storage/`（gitignored）。
+- **來源**：`WjUafw0p528` 的 `Cloud`／`Codes` 上下文問題。

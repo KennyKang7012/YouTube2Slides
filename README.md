@@ -42,7 +42,7 @@ AI 功能需要在 `backend/.env` 設定對應的 API Key（Ollama 除外，模�
 | `GEMINI_API_KEY` | AI 翻譯/大綱（Gemini） |
 | `GROQ_API_KEY` | Whisper 語音辨識（Groq，速度更快） |
 | `WHISPER_GLOSSARY` | 選填。逗號／換行分隔的專有名詞，會作為 OpenAI／Groq Whisper 的 `prompt`，降低產品名與人名拼錯；去重、上限 240 字元。若 prompt 被回顯（靜音／音樂段落），會自動重試一次不帶 prompt |
-| `WHISPER_GLOSSARY_REPLACEMENTS` | 選填。Whisper 轉錄後的精確替換表，格式 `wrong=right`，逗號／換行分隔；長字優先、區分大小寫。只用於無歧義的變體（例：`Hurder=Herdr,Glockbot=Grok Bot`） |
+| `WHISPER_GLOSSARY_REPLACEMENTS` | 選填。Whisper 轉錄後的精確替換表，格式 `wrong=right`，逗號／換行分隔；長字優先、區分大小寫。只用於無歧義的變體（例：`Hurder=Herdr,Glockbot=Grok Bot`）。per-video 可用 `storage/glossary/{video_id}.json` 覆寫 |
 | `OLLAMA_BASE_URL` | Ollama daemon 位址（`:cloud` 模型也經由本機 daemon，預設 `http://localhost:11434`） |
 | `OLLAMA_CLOUD_ONLY` | 設為 `true` 時只列出/允許雲端模型（tag 含 `cloud`，如 `:cloud`、`:31b-cloud`）；embedding 模型一律排除 |
 | `OLLAMA_DEFAULT_MODEL` | API 未指定 `ai_model` 時的預設模型，例如 `deepseek-v4.1-flash:cloud` |
