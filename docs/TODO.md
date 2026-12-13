@@ -44,6 +44,7 @@
 | ✅ | 33 | Per-video 替換表（`storage/glossary/{video_id}.json`） | P2 |
 | ✅ | 34 | Whisper manual revision 保護與覆寫前備份 | P1 |
 | ✅ | 35 | 背景處理鎖改為 per-video（不同影片可並行） | P2 |
+| ✅ | 36 | Ollama 思考模型大綱被 `num_predict` 截斷 | P1 |
 
 ---
 
@@ -464,3 +465,19 @@
   - metadata（yt-dlp）在鎖外，同影片的並行請求會各自抓一次 metadata（讀取、無副作用，但多一次網路請求）。
   - 跨程序仍無鎖；多個 uvicorn worker／多台機器同時寫同一 storage 不受保護。
 - **來源**：`HANDOFF.md` 建議下一步 #1；`docs/Review.md` R6 的後續。
+
+### 36. Ollama 思考模型大綱被 `num_predict` 截斷 — ✅ 完成（`fix/ollama-outline-token-budget`）
+
+- **位置**：`backend/services/ai_outline.py`（`_generate_with_ollama`）
+- **問題**：大綱請求固定 `num_predict=2000`。`glm-5.2:cloud` 這類 thinking 模型的 reasoning tokens 也計入 `num_predict`；實測 `eval_count=2000` 時可見回覆只有 465 字，停在「透過多次調整顏」。
+- **診斷**（同一 prompt、同一模型）：
+  - `num_predict=8000`：10.1s、`eval_count=3187`、visible 1,634 字、thinking 3,060 字，三章完整。
+  - `think=false`＋`num_predict=2000`：4.9s、`eval_count=1304`、visible 1,656 字，三章完整。
+- **做法**：`num_predict` 由 2000 提高到 **8000**，保留模型思考；不強制 `think=false`，避免改變各模型的推理行為。`num_predict` 是上限，非目標，正常模型提早結束不會多花 token。
+- **驗證**：
+  - `tests/test_ai_outline_ollama.py` 1 項（payload `num_predict >= 8000`、provider 與 outline 回傳）；後端 **235 passed**。
+  - 修正後以 `AIOutlineService.generate_outline` 實測 `glm-5.2:cloud`：8.6s、1,421 字、3 個章節、結尾完整。
+- **殘留**：
+  - GLM 大綱有 4 個 OpenCC `s2t` 可轉換字（`制→製` ×3、`了→瞭` ×1），屬用詞／變體，未做 OpenCC 後處理。
+  - GLM 大綱比 deepseek（833 字）長，但沒有列出「200 多種動效、800 多項參考」等數字；細節密度不同，不是截斷。
+- **限制**：8000 是經驗上限；若未來模型 thinking 更長仍可能截斷。
