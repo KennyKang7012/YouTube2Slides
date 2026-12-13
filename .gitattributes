@@ -1,0 +1,9 @@
+# Repository line-ending policy.
+# Text files are stored and checked out with LF, so Windows core.autocrlf=true
+# does not rewrite files written by tools (and does not print the
+# "LF will be replaced by CRLF" warning on add).
+# Windows-native scripts keep CRLF.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
