@@ -435,6 +435,7 @@ Access to fetch has been blocked by CORS policy
 - [docs/TODO.md](docs/TODO.md)：待辦追蹤清單（含狀態標示與驗證方式）
 - [docs/Review.md](docs/Review.md)：2026-12-13 code review（12 項 finding、修復狀態與驗證結果）
 - [docs/opencc_evaluation.md](docs/opencc_evaluation.md)：OpenCC L2／L3 套用評估（數據、誤改樣本、建議）
+- [docs/herdr_tui_vs_herdr_core.md](docs/herdr_tui_vs_herdr_core.md)：Herdr TUI 與 Herdr App + herdr-core 的環境變數差異與判斷方式
 - [HANDOFF.md](HANDOFF.md)：目前交接狀態、E2E 結果與待確認事項
 - [docs/2026-11-29-change-record.md](docs/2026-11-29-change-record.md)：本次完整開發、驗收與已知問題紀錄
 - [docs/video_processing_cache.md](docs/video_processing_cache.md)

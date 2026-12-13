@@ -22,13 +22,33 @@ YouTube2Slides 是一個將 YouTube 影片轉換為靜態可讀投影片的 Web 
 
 ## 執行環境（Herdr APP，條件式）
 
-**先偵測，再套用。** 終端可能由 **Herdr APP**（`herdr-app`）＋ **herdr-core（`hc`）** 管理，也可能是普通終端：
+**先偵測，再套用。** 終端可能是普通終端、Herdr TUI（舊 `herdr`），或 Herdr App + herdr-core（`hc`）。以程序內環境變數判斷；`hc ls` 只代表 core 可達，不代表本程序在 core 的 terminal 內：
 
 ```bash
-hc ls --json >/dev/null 2>&1 && echo "herdr-managed" || echo "plain terminal"
+if [ -n "${HC_TERMINAL_ID:-}" ]; then
+  echo "herdr-core: $HC_TERMINAL_ID"
+  if [ "${HERDR_ENV:-}" = "1" ]; then
+    echo "warning: HERDR_ENV=1 also set (likely inherited; cf. herdr-core#86)"
+  fi
+elif [ "${HERDR_ENV:-}" = "1" ]; then
+  echo "herdr-tui: ${HERDR_PANE_ID:-unknown}"
+else
+  echo "plain terminal"
+fi
 ```
 
-- 只有偵測成功（`hc` 可用且有 live terminal）才套用以下方式；普通終端照平常的啟動方式，不要呼叫 `hc`。
+PowerShell：
+
+```powershell
+if ($env:HC_TERMINAL_ID) {
+  "herdr-core: $($env:HC_TERMINAL_ID)"
+  if ($env:HERDR_ENV -eq '1') { "warning: HERDR_ENV=1 also set (likely inherited; cf. herdr-core#86)" }
+} elseif ($env:HERDR_ENV -eq '1') { "herdr-tui: $($env:HERDR_PANE_ID)" }
+else { "plain terminal" }
+```
+
+- 優先順序：`HC_TERMINAL_ID` > `HERDR_ENV=1` > 一般終端。兩者同時存在時以 `HC_TERMINAL_ID` 為準，並視為 TUI 環境外洩的異常（herdr-core#86）。
+- 只有判定為 `herdr-core` 才套用下面的 `hc` 操作；`herdr-tui` 用 `herdr`；一般終端照平常方式啟動，不要呼叫 `hc`。
 - Herdr 環境下控制終端用 `hc`，不要用舊 `herdr` TUI 的 pane 指令。
 - 先確認環境：`hc ls --json`（終端清單）、`hc get <t>`（argv／cwd／前景程序）、`hc read <t> --lines N`（畫面）。
 - 重啟服務：`hc interrupt <t>` → 等提示字元出現 → `hc send <t> "cd /d <專案>\backend && uv run python app.py"` → 輪詢 `http://127.0.0.1:8000/` 到 200。
@@ -36,6 +56,9 @@ hc ls --json >/dev/null 2>&1 && echo "herdr-managed" || echo "plain terminal"
 - 不要用隱藏背景程序啟動前後端；使用者要求顯示在 Herdr pane。
 - `~/.config/herdr-app/AGENTS.md` 由 Herdr 每次啟動覆寫，不要編輯；個人設定筆記放同目錄的 `AGENTS.local.md`。
 - 詳細用法：`hc --help`；視窗／layout 指令：`herdr-app commands`。
+- **Herdr TUI ≠ Herdr App + herdr-core**：`HERDR_ENV`／`HERDR_PANE_ID` 等是舊 `herdr` TUI 的變數；herdr-core 的 terminal 只有 `HC_TERMINAL_ID`、`HC_TERMINAL_SOCKET`、`HC_SCOPE`。判斷是否在 Herdr 內用 `HC_TERMINAL_ID` 或 `hc ls`，不要用 `HERDR_ENV`。差異與依據見 [docs/herdr_tui_vs_herdr_core.md](docs/herdr_tui_vs_herdr_core.md)。
+- **不要修改使用者層級的 TUI 檔案**：`~/.claude/skills/herdr/SKILL.md` 與 `~/.claude/hooks/herdr-agent-state.ps1` 屬使用者有時會用的 Herdr TUI 環境；本專案只用 `hc`，不要為了 herdr-core 改這兩個檔案。
+- Herdr App 的 AI 說明入口是 `~/.config/herdr-app/AGENTS.md`（每次啟動覆寫，勿編輯）與 `AGENTS.local.md`（個人筆記）；herdr-core 手冊用 `hc --skill`，視窗手冊用 `herdr-app --skill`。
 
 ## Python 環境管理
 
@@ -241,6 +264,7 @@ cd backend && uv sync
 - [docs/TODO.md](docs/TODO.md)：待辦追蹤清單（含狀態標示與驗證方式）
 - [docs/Review.md](docs/Review.md)：2026-12-13 code review（12 項 finding、修復狀態、驗證與優先修正清單）
 - [docs/opencc_evaluation.md](docs/opencc_evaluation.md)：OpenCC L2／L3 套用評估（實測數據、誤改樣本、建議；重現腳本 `docs/opencc_eval.py`）
+- [docs/herdr_tui_vs_herdr_core.md](docs/herdr_tui_vs_herdr_core.md)：Herdr TUI 與 Herdr App + herdr-core 的差異、環境變數與本專案規則
 - [CHANGELOG.md](CHANGELOG.md)：版本與 commit 變更紀錄
 - [docs/2026-11-29-change-record.md](docs/2026-11-29-change-record.md)：本次完整開發、驗收與已知問題紀錄
 - [docs/video_processing_cache.md](docs/video_processing_cache.md)
