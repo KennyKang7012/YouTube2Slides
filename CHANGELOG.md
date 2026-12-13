@@ -45,6 +45,7 @@
 
 - 後端 **234 passed**（新增 `tests/test_url_validation.py` 18 項、`tests/test_security_hardening.py` 4 項、`tests/test_processing_concurrency.py` 4 項、`tests/test_per_video_processing_lock.py` 4 項、`tests/test_frame_integrity.py` 3 項、`tests/test_review_cleanup.py` 5 項、`tests/test_whisper_glossary.py` 9 項、`tests/test_whisper_replacements.py` 8 項、`tests/test_whisper_per_video_glossary.py` 5 項、`tests/test_whisper_manual_revision.py` 5 項、`tests/test_whisper_traditional.py` 9 項）。
 - Whisper L3 runtime：20 秒 Groq 片段 7/7 段繁化；`WjU` 203 段改 156 段；`IAv0` 364 段改 2 段；二次轉換 0 段。
+- Ollama smoke（`deepseek-v4.1-flash:cloud`）：翻譯 10 段 en→zh-TW 7.5s、10/10、0 失敗、全繁體（OpenCC `s2t` 0 變動）；大綱（前 15 段）10.6s、1,374 字。`/api/ai-providers`／`/api/ollama/models` 正常。
 - per-video 鎖 runtime 驗證：`WjUafw0p528` 與 `IAv0Yi5aDGA` 同時送出，兩個 job 的 `prepare`／`metadata` 在 1.5 ms 內先後開始且 metadata 時段重疊（舊全域鎖下第二個 job 會排到第一個完成後）；兩者都 `completed`、命中完整快取（203／364 幀）。同影片兩個請求也都 `completed`，203 幀。
 - 前端 **21 passed**（新增 XSS 回歸測試 1 項）。
 - **E2E（修正後）**：

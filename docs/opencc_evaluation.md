@@ -124,7 +124,7 @@ PYTHONIOENCODING=utf-8 uv run --with opencc-python-reimplemented python ../docs/
 
 ## 失敗模式與已知限制
 
-- **沒有 Ollama 譯文樣本**：無法直接量測「Ollama 殘留簡體」的實際比率；本報告以簡體來源語料代替，結論對 L2 的適用性仍成立（OpenAI 譯文已證明會被誤改）。
+- **Ollama 樣本很小**：2026-12-13 以 `deepseek-v4.1-flash:cloud` 即時翻譯 10 段英文字幕（2 批、7.5s、無失敗），OpenCC `s2t` 可轉換字元為 **0**；這次沒有重現簡體殘留。樣本短且是科技內容，不能推論長篇或一般文本；本報告的 L2 結論（OpenCC 會誤改已繁體文字）不受影響。
 - **抽樣非全量**：`s2tw` 的 60 段差異全部逐段看過；`s2t`／`s2twp` 以代表性樣本判讀，未逐段分類 392 段 `s2twp` 差異。
 - **語料偏中文科技影片**：專有名詞密度高，`和面`、`明了` 這類切詞錯誤在一般文本可能較少，但無法保證。
 - **`s2twp` 的替換是編輯決策**：若產品定位是「台灣用語在地化」，它可能是優點；但它同時會改動語意，不能當成繁化工具。
@@ -140,7 +140,7 @@ PYTHONIOENCODING=utf-8 uv run --with opencc-python-reimplemented python ../docs/
 ## 後續（2026-12-13）
 
 - **L3 已實作**：`backend/services/chinese_conversion.py` 以 `s2tw`＋逐段 gate 繁化 Whisper 中文輸出，另存 `{video}.{lang}.tw.srt`；原始 `.whisper.srt` 保留。驗證見 `docs/TODO.md` #15。
-- **L2 不實作**：翻譯輸出維持原樣；若 Ollama 等模型殘留簡體，改在 provider 層偵測與重試（尚未實作）。
+- **L2 不實作**：翻譯輸出維持原樣；若 Ollama 等模型殘留簡體，改在 provider 層偵測與重試（尚未實作）。2026-12-13 smoke 的 Ollama 譯文全繁體，但樣本只有 10 段，仍保留這個決策。
 
 ## 相關文件
 
