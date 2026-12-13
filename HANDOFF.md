@@ -1,17 +1,17 @@
 # Handoff 交接文檔
 
-> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 17:27` ｜ 分支：`docs/code-review-2026-12-13` ｜ 撰寫時 HEAD：`262005a`（main：`42b68e4`）
+> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 18:12` ｜ 分支：`docs/handoff-e2e-2026-12-13` ｜ 撰寫時 HEAD：`d245d50`（main）
 
 ---
 
 ## 1. 目前任務目標
 
-**目標**：完成本次 code review 的收尾——更新 review 文件並合併 PR #22，確認 `main` 已包含全部 12 項修正。
+**目標**：本次 code review 與 12 項修正已完成並合併；記錄修正後的 E2E 驗證結果，確認沒有破壞正常路徑。
 
 **完成定義（DoD）**：
-- [ ] PR #22（Review、skill、HANDOFF）更新後合併
-- [ ] `main` 包含 R1–R12 的修正
-- [ ] 後端 `uv run pytest -q` 全綠、前端 jest 全綠
+- [x] 12 項 review finding 已合併至 `main`
+- [x] 修正後完整轉檔 E2E 通過（360p 短片；1080p＋Groq Whisper＋翻譯＋大綱）
+- [x] 後端 `uv run pytest -q` 全綠、前端 jest 全綠
 
 ---
 
@@ -24,9 +24,9 @@
   - R5／R7 → PR #26（`9d1b141`）
   - R10／R11／R12 → PR #27（`c84da15`）
 - ✅ **測試**：後端 **194 passed**、前端 **21 passed**。
-- ✅ **Review 文件更新**：`docs/Review.md` 新增修復狀態表；review skill 將 R4／R5／R7 改為「已修，當回歸檢查」— `docs/Review.md`、`.claude/skills/youtube2slides-code-review/SKILL.md`
-- ✅ **E2E baseline**：`msYtbYxUxFY` 1080p、288 張影格、翻譯 `status=complete`（OpenAI `gpt-6-sol`）、AI 大綱 1,379 字 — `storage/results/msYtbYxUxFY_1080.json`
-- ⏸ **PR #22 尚未合併**
+- ✅ **Review 文件**：PR #22 已合併（merge commit `d245d50`）；`docs/Review.md` 有修復狀態表，review skill 已改為回歸檢查。
+- ✅ **修正後 E2E（360p 短片）**：`jNQXAC9IVRw`、6 張影格、6/6 字幕對齊、同參數命中完整快取 — `storage/results/jNQXAC9IVRw_360.json`
+- ✅ **修正後 E2E（1080p＋Groq Whisper）**：`IAv0Yi5aDGA`、364 張 1920×1080、Groq sidecar、翻譯 `complete`（`zh` → `zh-TW`，OpenAI）、大綱 1,747 字、364/364 對齊 — `storage/results/IAv0Yi5aDGA_1080.json`
 
 ---
 
@@ -43,7 +43,9 @@
 | `backend/app.py` | 快取、鎖、active job、CORS、storage 掛載 | 已合併 |
 | `backend/services/subtitle.py` | 無狀態 `SubtitleProcessor` | 已合併 |
 | `backend/services/frame_extractor.py` | 影格 index 對齊、`Fraction` fps | 已合併 |
-| `storage/results/msYtbYxUxFY_1080.json` | E2E 驗證產物 | 參考 |
+| `storage/results/msYtbYxUxFY_1080.json` | 早期 1080p＋AI 翻譯／大綱 baseline | 參考 |
+| `storage/results/jNQXAC9IVRw_360.json` | 修正後 360p E2E 產物 | 參考 |
+| `storage/results/IAv0Yi5aDGA_1080.json` | 修正後 1080p＋Groq Whisper E2E 產物 | 參考 |
 
 ---
 
@@ -51,7 +53,7 @@
 
 - **專案流程**：依 `CLAUDE.md`——從 `main` 切分支、先寫失敗測試、改完跑 `cd backend && uv run pytest -q`、同步文件。
 - **環境**：後端 `uv run`（Python 3.11.12）、ffmpeg 8.1.1、Node 24；所有 Python 指令加 `uv run`。
-- **本分支限制**：`docs/code-review-2026-12-13` 只放文件；已 rebase 到 `main`（`42b68e4`），但不含未提交的程式碼變更。
+- **分支現況**：目前是 `docs/handoff-e2e-2026-12-13`，只更新 `HANDOFF.md`；`main` 在 `d245d50`，已包含 R1–R12。
 - **全域處理鎖**：`process_video_task` 一次只跑一個 job；不同影片也會排隊。若需要並行，改成 per-video+quality 鎖。
 - **刪除保護**：處理中的影片 DELETE 回 409；檢查與刪除之間仍有極小時序窗口。
 - **靜態檔案**：只公開 `frames/`、`subtitles/`；`videos/`、`results/`、`audio/` 不可直接 GET。
@@ -69,17 +71,20 @@
 - **標題亂碼不是專案 bug**：API、result JSON、SRT、前端都正常；先前是 curl → cp950 console 的解碼假象。
 - **測試**：後端 194 passed、前端 21 passed。
 - **E2E 快取行為**：第二次請求重用影片／字幕／截圖，只重跑翻譯與大綱；`translation.status=complete`、`cache.mode=partial`。
+- **Groq Whisper 已實測**：`IAv0Yi5aDGA.zh.whisper.json` 為 `{provider: "groq", language: "zh", raw_language: "Chinese"}`；結果 `subtitles` key 為 `zh`。
+- **R5 真實資料對齊**：`IAv0Yi5aDGA` 的 364 張影格與 Whisper SRT 段落 **364/364 一致**；`jNQXAC9IVRw` 6/6。
+- **E2E 靜態與前端**：`/storage/results/*.json` 與 `/storage/videos/*` 回 404，影格回 200；前端顯示 364 張、主圖 `naturalWidth=1920`、翻譯與大綱正常。
 - **Review skill 可被發現**：已出現在可用 skill 清單。
 
 ---
 
 ## 6. 待確認事項
 
-- [ ] **PR #22 是否直接合併** — 卡在：使用者尚未確認更新後的內容；需：使用者 review — **待確認**
-- [ ] **`HANDOFF.md` 是否進版控** — 卡在：目前會隨 PR #22 進 repo；若不想保留，需加入 `.gitignore`；需：使用者決定 — **待確認**
+- [ ] **`HANDOFF.md` 是否進版控** — 卡在：目前已進 repo；若不想保留，需加入 `.gitignore`；需：使用者決定 — **待確認**
 - [ ] **是否把 `docs/Review.md` 加進 README／CLAUDE 文件索引** — 卡在：目前文件索引未列；需：使用者決定 — **待確認**
 - [ ] **並行與 ffmpeg 失敗的 runtime 重現** — 卡在：只用單元測試與連續 job 驗證，沒有真正的雙執行緒競態與 ffmpeg 失敗實跑；需：安排測試時間 — **待確認**
-- [ ] **修正後完整轉檔 E2E** — 卡在：只跑過完整快取命中的 smoke test，沒有重新下載／截圖；需：選一支短影片實跑 — **待確認**
+- [ ] **Groq Whisper 轉錄品質未逐句校對** — 卡在：E2E 只驗證流程與時間軸對齊，沒有校對錯字；需：人工抽樣或使用者確認 — **待確認**
+- [ ] **其他 AI provider 未實測** — 卡在：Claude／Gemini／Ollama 的翻譯／大綱路徑沒有 E2E；需：可用金鑰與排定測試 — **待確認**
 
 ---
 
@@ -98,7 +103,7 @@
 
 ## 8. 建議下一步
 
-1. **合併 PR #22**（`docs/code-review-2026-12-13`）— 文件已更新，mergeable。
-2. **跑一次修正後的完整轉檔 E2E**（短影片，1080p 或 720p）— 驗證 R1–R12 沒有破壞正常路徑；目前只跑過快取命中。
-3. **若需要並行處理**：把 `processing_lock` 改成 per-`video_id:quality` 鎖（`backend/app.py`）— 現在全域鎖會讓不同影片排隊。
-4. **決定 `HANDOFF.md` 與 Review 文件索引**（`.gitignore`／README、CLAUDE 文件清單）— 避免下次交接找不到。
+1. **若需要並行處理**：把 `processing_lock` 改成 per-`video_id:quality` 鎖（`backend/app.py`）— 現在全域鎖會讓不同影片排隊。
+2. **決定 `HANDOFF.md` 與 Review 文件索引**（`.gitignore`／README、CLAUDE 文件清單）— 避免下次交接找不到。
+3. **可選：抽樣校對 Groq Whisper 轉錄**（`storage/subtitles/IAv0Yi5aDGA.zh.whisper.srt`）— E2E 只驗證對齊，沒有校對錯字。
+4. **可選：runtime 重現並行競態與 ffmpeg 失敗** — 目前 R4／R6／R8／R5 的失敗路徑只有單元測試。
