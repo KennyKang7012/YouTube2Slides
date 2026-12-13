@@ -5,6 +5,7 @@ import ffmpeg
 import os
 import re
 import shutil
+from fractions import Fraction
 from typing import List, Dict, Tuple
 from pathlib import Path
 from PIL import Image
@@ -263,7 +264,11 @@ class FrameExtractor:
             duration = float(probe['format']['duration'])
             width = int(video_info['width'])
             height = int(video_info['height'])
-            fps = eval(video_info['r_frame_rate'])  # Convert "30/1" to 30.0
+            # Parse "30000/1001" without eval(); malformed values fall back to 0.
+            try:
+                fps = float(Fraction(video_info.get('r_frame_rate') or '0/1'))
+            except (ValueError, ZeroDivisionError):
+                fps = 0.0
 
             return {
                 'duration': duration,

@@ -155,15 +155,6 @@ BASE_SIGNATURE_KEYS = (
     "use_ai_transcription",
     "whisper_provider",
 )
-TRANSLATION_SIGNATURE_KEYS = (
-    "translate_to",
-    "generate_outline",
-    "ai_provider",
-    "ai_model",
-    "reasoning_effort",
-)
-
-
 def build_request_signature(request: ProcessVideoRequest) -> dict:
     """Identify the result-affecting request parameters (no API keys)."""
     ai_enabled = bool(request.generate_outline and request.ai_provider)
@@ -287,6 +278,18 @@ def load_cached_translation(
     except Exception as e:
         print(f"[Cache] Failed to load cached translation: {e}, will re-translate")
         return None
+
+
+def cached_translation_info(video_id: str, target_lang: str) -> dict:
+    """Metadata for a translation loaded from cache (R11)."""
+    try:
+        meta = json.loads(
+            translation_meta_path(video_id, target_lang).read_text(encoding="utf-8")
+        )
+    except Exception as e:
+        print(f"[Cache] Failed to read translation metadata: {e}")
+        return {"provider": "cached", "status": "complete"}
+    return {"provider": meta.get("provider", "cached"), "status": "complete"}
 
 
 def invalidate_translation_meta(video_id: str, target_lang: str) -> None:
@@ -608,6 +611,9 @@ def reprocess_translation_and_outline(
         )
         if cached_translation is not None:
             translated_texts = cached_translation
+            translation_info = cached_translation_info(
+                video_id, request.translate_to
+            )
             log_job_progress(
                 job_id,
                 step="translate",
