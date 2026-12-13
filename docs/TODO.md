@@ -39,6 +39,7 @@
 | ✅ | 28 | ffprobe 字串 `eval()`（R10） | P2 |
 | ✅ | 29 | 快取翻譯 metadata 遺失（R11） | P3 |
 | ✅ | 30 | `TRANSLATION_SIGNATURE_KEYS` 死碼（R12） | P3 |
+| ✅ | 31 | Whisper glossary prompt（`WHISPER_GLOSSARY`） | P2 |
 
 ---
 
@@ -381,3 +382,12 @@
 - **做法**：直接刪除；`grep` 確認無其他引用。
 - **驗證**：`grep -rn "TRANSLATION_SIGNATURE_KEYS"` 無結果；後端 **194 passed**。
 - **來源**：`docs/Review.md` R12（PR #22）。
+
+### 31. Whisper glossary prompt（`WHISPER_GLOSSARY`） — ✅ 完成（`feat/whisper-glossary-prompt`）
+
+- **位置**：`backend/services/audio_transcription.py`
+- **需求**：Whisper 對產品名（Herdr、Claude Code、herdr-core）常拼錯；原本只能轉錄後人工修。
+- **做法**：新增 `resolve_whisper_prompt()`，讀取 `WHISPER_GLOSSARY`（逗號／換行／分號／`|` 分隔），去重、截斷至 240 字元，組成 `Proper nouns: ...`；`transcribe_audio` 與兩個 provider 方法新增 `prompt`，未設定時不傳。若偵測到 prompt 被回顯（靜音／音樂段落），自動重試一次不帶 prompt。
+- **驗證**：`tests/test_whisper_glossary.py` 9 項；後端 **203 passed**；Groq 實跑 20 秒有語音片段：無 prompt 得到 `Hurder Core`，帶 prompt 得到 `Herdr-core`／`Herdr`；靜音片段偵測到回顯並重試。
+- **限制**：prompt 只降低拼錯機率，不保證；上限 240 字元；沒有 UI 欄位，需設定 `.env` 並重啟。
+- **來源**：`IAv0Yi5aDGA` Whisper 校對發現的專有名詞問題。
