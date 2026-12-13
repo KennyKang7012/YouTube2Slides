@@ -26,6 +26,34 @@ GROQ_API_KEY=gsk_...       # Groq Whisper
 
 設定後，UI 的 API Key 欄位可留空，後端自動讀取。
 
+## Glossary（專有名詞）
+
+Whisper 常把產品名聽錯（例如 `Herdr` → `Hurder`、`Grok Bot` → `Glockbot`）。有兩種互補機制：
+
+### 1. Prompt（best-effort）
+
+```
+WHISPER_GLOSSARY=Herdr,herdr-core,hc,Claude Code,Codex,Antigravity
+```
+
+- 逗號／換行／分號／`|` 分隔；自動去重、上限 240 字元。
+- 作為 OpenAI／Groq Whisper 的 `prompt`；未設定時不傳。
+- 靜音／音樂段落可能把 prompt 回顯成字幕；程式偵測到會自動重試一次不帶 prompt。
+- 只降低拼錯機率，不保證。
+
+### 2. 後處理替換（deterministic）
+
+```
+WHISPER_GLOSSARY_REPLACEMENTS=Hurder=Herdr,Herder=Herdr,Herdacord=herdr-core,Glockbot=Grok Bot
+```
+
+- 格式 `wrong=right`；逗號／換行／分號／`|` 分隔。
+- 長字優先、**區分大小寫**；套用到全文與每個 segment。
+- 在 prompt 回顯處理後執行；未設定時不影響輸出。
+- 精確字串替換，不做上下文判斷；`Cloud=Claude`、`Codes=Codex` 這類 generic 詞建議只在特定影片加。
+
+兩者改完後需重啟後端（`load_dotenv()` 在啟動時讀取）。測試：`tests/test_whisper_glossary.py`（9 項）、`tests/test_whisper_replacements.py`（8 項）。
+
 ## 技術細節
 
 ### 流程

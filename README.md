@@ -473,6 +473,7 @@ Access to fetch has been blocked by CORS policy
 - Google Translate 或 AI 翻譯失敗時會保留原文並把 `translation.status` 標為 `partial`；429／401／403 等永久性錯誤不重試並中止剩餘批次。`partial` 結果不寫翻譯 metadata，也不會被完整快取當成命中。
 - 影格寬度依畫質輸出（360→640、480→854、720→1280、1080→1920），來源較窄時不放大。1080p 的 storage 佔用約為 1280 寬的 1.82 倍（503 張影片實測 1.21 GB → 2.21 GB），細節見 `docs/TODO.md` #4。
 - Whisper 回傳的語言名稱會正規化為 ISO 639-1（`Chinese` → `zh`）；Whisper 輸出本身偏簡體，目前未套 OpenCC，部分模型可能只轉部分繁體。
+- Whisper glossary prompt 只降低拼錯機率，不保證；靜音／音樂段落可能回顯（程式會自動重試一次不帶 prompt）。需要 deterministic 拼法時用 `WHISPER_GLOSSARY_REPLACEMENTS`（精確替換；generic 詞如 `Cloud`／`Codes` 可能誤改）。
 
 ## 未來改進
 
