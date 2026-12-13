@@ -47,6 +47,7 @@
 - 修正 `docs/herdr_tui_vs_herdr_core.md` 四處與三態規則不一致的敘述：Herdr TUI 的使用情形、`hc ls` 不能判斷程序身分、CLI 不可一律用 `hc`、`hc` 找不到時的原因與處理。
 - 對齊 `docs/herdr_tui_vs_herdr_core.md` 的範圍描述與無法判定時的處理，與 `CLAUDE.md` 一致（涵蓋三態、回報並詢問）。
 - 修正三態偵測順序：Herdr TUI 從 herdr-core terminal 啟動時，TUI pane 會繼承 `HC_*`；改以 `TERM_PROGRAM`（`herdr`／`ghostty`）區分，避免 TUI pane 被誤判為 herdr-core。`CLAUDE.md` 與 `docs/herdr_tui_vs_herdr_core.md` 同步。
+- 修正 `CLAUDE.md` 的三態摘要表：改為依優先序四列，涵蓋 Herdr TUI 從 herdr-core 啟動並繼承 `HC_*` 的情況，與 `docs/herdr_tui_vs_herdr_core.md` 一致。
 
 ### Tests
 

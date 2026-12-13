@@ -57,10 +57,11 @@ else { "plain terminal" }
 - `HC_TERMINAL_ID` 與 `HERDR_ENV=1` 同時存在時，**不要只看 `HC_TERMINAL_ID`**：Herdr TUI 從 herdr-core terminal 啟動時，TUI pane 會繼承 `HC_*`（2026-12-13 實測）。以 `TERM_PROGRAM` 區分（`herdr`＝TUI pane、`ghostty`＝core terminal）；仍不確定時回報並詢問，不要猜。
 - 判定後只套用對應環境的章節；不同環境的變數與 CLI 不可混用。
 
-| 判定 | 環境 | CLI | 啟動方式 |
+| 判定（依上方優先序） | 環境 | CLI | 啟動方式 |
 |---|---|---|---|
-| `HC_TERMINAL_ID` 非空 | Herdr App + herdr-core | `hc` | 在 Herdr pane 啟動（見下） |
-| 僅 `HERDR_ENV=1` | Herdr TUI | `herdr` | 在 TUI pane 啟動（見下） |
+| `TERM_PROGRAM=herdr` + `HERDR_ENV=1` | Herdr TUI（含從 herdr-core 啟動、繼承 `HC_*`） | `herdr` | 在 TUI pane 啟動（見下） |
+| 否則 `HC_TERMINAL_ID` 非空 | Herdr App + herdr-core | `hc` | 在 Herdr pane 啟動（見下） |
+| 否則 `HERDR_ENV=1` | Herdr TUI | `herdr` | 在 TUI pane 啟動（見下） |
 | 兩者皆無 | 一般終端 | 無 | 照平常方式（見下） |
 
 ### herdr-core（Herdr App）
