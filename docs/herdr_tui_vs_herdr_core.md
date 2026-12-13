@@ -79,6 +79,16 @@ HC_TERMINAL_ID=tX HERDR_ENV=1 bash -c '<上面的 Bash 片段>'                 
 
 本機 2026-12-13 實測：目前程序輸出 `herdr-core: t1y`；`HERDR_ENV` 為空。三個分支的覆寫測試均符合上表。
 
+## Coding Agent 啟動時的條件式確認
+
+1. 先讀 `CLAUDE.md`（專案規範）與本文件。
+2. 執行上節的三態偵測。
+3. 依判定套用：
+   - `herdr-core`：用 `hc`；服務顯示在 Herdr pane；遵守 `CLAUDE.md` 的 `t21`／`t22` 慣例。
+   - `herdr-tui`：用 `herdr`；不要用 `hc`；不要修改使用者的 TUI skill／hook。
+   - `plain terminal`：照平常方式啟動前後端；不要呼叫 `hc`／`herdr`。
+4. 兩者同時存在或無法判定：以 `HC_TERMINAL_ID` 為準並回報異常（herdr-core#86）；不要猜。
+
 ## 官方依據與實測
 
 官方與 issue：
