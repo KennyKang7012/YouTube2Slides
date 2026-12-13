@@ -253,7 +253,7 @@ uv run pytest -q
 ```
 
 - 測試位於 `backend/tests/`，全部離線：provider 以 monkeypatch 打樁，不需金鑰、不連網。
-- 已涵蓋：批次重試、額度用盡中止、數量不符視為失敗、`partial` 標記與 metadata 失效、快取不把 partial 當命中、語言正規化、Whisper 沿用與命名。
+- 已涵蓋：批次重試、額度用盡中止、數量不符視為失敗、`partial` 標記與 metadata 失效、快取不把 partial 當命中、語言正規化、Whisper 沿用與命名、URL 白名單、storage／CORS、並行鎖與刪除 409、影格對齊與快取影格存在、Whisper glossary prompt／替換表。
 - 前端測試（jest，隨 react-scripts）：
 
 ```bash
@@ -261,7 +261,7 @@ cd frontend
 CI=true npx react-scripts test --watchAll=false
 ```
 
-- 目前涵蓋：純函式（`slideViewerKey()`、`getDefaultSettings()`、Ollama URL）＋元件互動（RTL：重置設定、取消確認、Ollama 清單請求、頁碼重置、ProcessingStatus 完成／失敗／無 jobId），共 17 項。
+- 目前涵蓋：純函式（`slideViewerKey()`、`getDefaultSettings()`、Ollama URL）＋元件互動（RTL：重置設定、取消確認、Ollama 清單請求、頁碼重置、ProcessingStatus 完成／失敗／無 jobId、SlideViewer 字幕 XSS 回歸），共 **21 項**。
 - Production build 已驗證（`npm run build` 20 秒、938 KB；產物可載入並呼叫 API）。`CI=true npm run build` 也可通過；`REACT_APP_API_URL` 在建置時烘進 bundle，換後端要重新 build。
 - `src/setupTests.js` 載入 jest-dom 並補 `Element.scrollTo` stub；`package.json` 的 `jest.transformIgnorePatterns` 必須保留，否則 axios 1.x ESM 會讓測試爆掉。
 - 影像層（截圖、下載、跨頁導航）仍需用瀏覽器（playwright-cli）實測。

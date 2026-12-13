@@ -179,7 +179,7 @@
 | R5、R7 | ✅ 已合併 | #26 | `9d1b141` |
 | R10、R11、R12 | ✅ 已合併 | #27 | `c84da15` |
 
-- 後端測試 **194 passed**；前端 **21 passed**。
+- 後端測試：R1–R12 修正當時 194 passed；目前 **211 passed**（含後續 Whisper glossary prompt／替換表）。前端 **21 passed**。
 - 表中是 PR head commit；merge commit 見各 PR。
 - 未以 runtime 重現的項目（R4／R6／R8 並行時序、R5 的 ffmpeg 失敗）仍以「Not verified」章節為準。
 
