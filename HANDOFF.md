@@ -1,6 +1,6 @@
 # Handoff 交接文檔
 
-> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 21:39` ｜ 分支：`docs/handoff-head-ddc912d` ｜ 撰寫時 HEAD：`ddc912d`（main）
+> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 21:40` ｜ 分支：`docs/handoff-head-733a67c` ｜ 撰寫時 HEAD：`733a67c`（main）
 
 ---
 
@@ -88,7 +88,7 @@
 
 - **專案流程**：依 `CLAUDE.md`——從 `main` 切分支、先寫失敗測試、改完跑 `cd backend && uv run pytest -q`、同步文件。
 - **環境**：後端 `uv run`（Python 3.11.12）、ffmpeg 8.1.1、Node 24；所有 Python 指令加 `uv run`。
-- **分支現況**：目前是 `docs/handoff-head-ddc912d`；`main` 在 `ddc912d`，已包含 R1–R12、Whisper glossary prompt／替換表／per-video／manual revision、per-video 處理鎖與文件。
+- **分支現況**：目前是 `docs/handoff-head-733a67c`；`main` 在 `733a67c`，已包含 R1–R12、Whisper glossary prompt／替換表／per-video／manual revision、per-video 處理鎖與文件。
 - **Per-video 處理鎖**：`process_video_task` 以 `get_video_processing_lock(video_id)` 序列化同一影片的 job（含不同畫質／URL 形式），不同影片可並行。metadata（yt-dlp）在取鎖前抓取，因此同影片的並行請求會各自抓一次 metadata（唯讀）。鎖物件不回收，跨程序無保護（多 worker 仍會互撞）。粒度用 per-video 而非 per-video+quality：`storage/videos/`、`storage/subtitles/`、`storage/audio/` 都只以 video_id 區分。
 - **刪除保護**：處理中的影片 DELETE 回 409；檢查與刪除之間仍有極小時序窗口。
 - **靜態檔案**：只公開 `frames/`、`subtitles/`；`videos/`、`results/`、`audio/` 不可直接 GET。
