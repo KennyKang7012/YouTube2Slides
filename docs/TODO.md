@@ -34,6 +34,8 @@
 | ✅ | 23 | 字幕解析共享狀態（R4） | P1 |
 | ✅ | 24 | 同影片並行覆寫（R6） | P1 |
 | ✅ | 25 | 刪除與處理競態（R8） | P2 |
+| ✅ | 26 | ffmpeg 失敗造成字幕／畫面錯位（R5） | P1 |
+| ✅ | 27 | full-cache 不檢查影格存在（R7） | P2 |
 
 ---
 
@@ -333,3 +335,21 @@
 - **驗證**：`test_delete_rejects_video_with_active_job`、`test_process_registers_active_job_from_url`；後端 **186 passed**。
 - **限制**：仍有一個極小的時序窗口（檢查與刪除之間剛好有新 job 開始）；未用鎖把 DELETE 與處理完全互斥。
 - **來源**：`docs/Review.md` R8（PR #22）。
+
+### 26. ffmpeg 局部失敗造成字幕／畫面錯位（R5） — ✅ 完成（`fix/frame-integrity`）
+
+- **位置**：`backend/services/frame_extractor.py`、`backend/app.py`
+- **問題**：`extract_frames_batch()` 在 ffmpeg 失敗時 `continue`，回傳的 frames 少於 timestamps；後續用清單位置配字幕，造成位移。
+- **做法**：`extract_frames_with_subtitles()` 改用 `frame["index"]` 對應原始 timestamp；新增 `apply_translated_subtitles()`，主流程與 partial reprocess 都用同一個 index 對齊。
+- **驗證**：`tests/test_frame_integrity.py` 3 項（跳號影格、翻譯對齊、快取影格存在）；後端 **189 passed**。
+- **限制**：ffmpeg 失敗的影格仍不會出現在結果中（沒有佔位圖）；`reprocess_translation_and_outline()` 因 frames 數與 segments 數不同，會退回完整重跑。
+- **來源**：`docs/Review.md` R5（PR #22）。
+
+### 27. full-cache 不檢查影格存在（R7） — ✅ 完成（`fix/frame-integrity`）
+
+- **位置**：`backend/app.py`
+- **問題**：`should_serve_full_cache()` 只看簽名與 partial／legacy 狀態，影格檔被刪仍回傳完整快取，前端顯示破圖。
+- **做法**：新增 `cached_frames_exist()`；完整快取命中前檢查所有 `frame["path"]` 存在，缺失時印 log 並改走 reprocess／完整處理。
+- **驗證**：`tests/test_frame_integrity.py` 的直接測試；實檔核對：現有結果回 `True`、把一個 path 改成不存在回 `False`；實跑同參數仍正常命中「已載入完整快取結果」。
+- **限制**：只檢查路徑存在，不檢查檔案內容是否為有效 JPEG。
+- **來源**：`docs/Review.md` R7（PR #22）。
