@@ -258,6 +258,8 @@ Content-Type: application/json
 }
 ```
 
+`url` 只接受 http(s) 的 YouTube 網址（`youtube.com`、其子網域、`youtu.be`）；其他 scheme 或網域會回 `422`。`/api/video/info` 同樣適用。
+
 ### 查詢任務狀態
 ```http
 GET /api/jobs/{job_id}

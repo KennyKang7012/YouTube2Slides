@@ -1,9 +1,28 @@
 """
 Pydantic models for API request/response validation
 """
-from pydantic import BaseModel, HttpUrl, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import List, Optional, Dict
 from enum import Enum
+from urllib.parse import urlparse
+
+YOUTUBE_HOSTS = ("youtube.com", "youtu.be")
+
+
+def validate_youtube_url(url: str) -> str:
+    """Reject non-YouTube URLs before they reach yt-dlp (SSRF guard)."""
+    if not isinstance(url, str):
+        raise ValueError("URL 必須是字串")
+    candidate = url.strip()
+    if not candidate:
+        raise ValueError("URL 不可為空")
+    parsed = urlparse(candidate)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError("只接受 http 或 https 的 YouTube 網址")
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if host not in YOUTUBE_HOSTS and not host.endswith(".youtube.com"):
+        raise ValueError("只接受 YouTube 網址（youtube.com 或 youtu.be）")
+    return candidate
 
 
 class VideoQuality(str, Enum):
@@ -29,6 +48,11 @@ class Language(str, Enum):
 class VideoInfoRequest(BaseModel):
     """Request model for getting video info"""
     url: str = Field(..., description="YouTube video URL")
+
+    @field_validator("url")
+    @classmethod
+    def _validate_youtube_url(cls, value: str) -> str:
+        return validate_youtube_url(value)
 
 
 class VideoInfoResponse(BaseModel):
@@ -94,6 +118,11 @@ class ProcessVideoRequest(BaseModel):
     whisper_provider: Optional[WhisperProvider] = Field(default=WhisperProvider.OPENAI, description="Whisper provider")
     whisper_api_key: Optional[str] = Field(default=None, description="API key for Whisper provider")
     force_retranslate: bool = Field(default=False, description="Ignore result/translation caches and rerun translation/outline")
+
+    @field_validator("url")
+    @classmethod
+    def _validate_youtube_url(cls, value: str) -> str:
+        return validate_youtube_url(value)
 
 
 class SubtitleSegment(BaseModel):

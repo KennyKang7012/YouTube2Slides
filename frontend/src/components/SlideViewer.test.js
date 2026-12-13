@@ -20,6 +20,25 @@ const makeResult = (frameCount, videoId = 'vid1') => ({
   cache: { signature: { quality: '480' } },
 });
 
+describe('字幕以純文字渲染（R1）', () => {
+  it('不把字幕中的 HTML 當成 DOM 插入', () => {
+    const result = makeResult(1);
+    result.frames[0].subtitle = '<img src=x onerror="window.__xss=1">';
+    result.frames[0].subtitle_translated = '<script>window.__xss=2</script>翻譯';
+
+    const { container } = render(
+      <SlideViewer result={result} onReset={jest.fn()} />
+    );
+
+    const original = container.querySelector('.original-subtitle');
+    const translated = container.querySelector('.translated-subtitle');
+    expect(original.querySelector('img')).toBeNull();
+    expect(translated.querySelector('script')).toBeNull();
+    expect(screen.getByText(/<img src=x/)).toBeInTheDocument();
+    expect(screen.getByText(/<script>window\.__xss=2<\/script>翻譯/)).toBeInTheDocument();
+  });
+});
+
 describe('切換結果重置頁碼（#5）', () => {
   it('重新掛載（key 改變）後回到第 1 張', () => {
     const first = render(

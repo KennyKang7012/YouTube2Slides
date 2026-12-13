@@ -308,13 +308,13 @@ function SlideViewer({ result, onReset }) {
           {frame.subtitle && (
             <div className="subtitle-box original-subtitle">
               <div className="subtitle-label">原文</div>
-              <p dangerouslySetInnerHTML={{ __html: frame.subtitle }}></p>
+              <p>{frame.subtitle}</p>
             </div>
           )}
           {frame.subtitle_translated && (
             <div className="subtitle-box translated-subtitle">
               <div className="subtitle-label">翻譯</div>
-              <p dangerouslySetInnerHTML={{ __html: frame.subtitle_translated }}></p>
+              <p>{frame.subtitle_translated}</p>
             </div>
           )}
         </div>
