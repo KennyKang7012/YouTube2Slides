@@ -1,6 +1,6 @@
 # Handoff 交接文檔
 
-> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 22:09` ｜ 分支：`feat/whisper-traditional-l3` ｜ main HEAD：以 `git log --oneline -1` 為準（不寫死 hash）
+> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 22:16` ｜ 分支：`docs/handoff-l3-merged` ｜ main HEAD：以 `git log --oneline -1` 為準（不寫死 hash）
 
 ---
 
@@ -49,7 +49,7 @@
 - ✅ **加入 `Claude`／`Grok Bot`（87 字元）重轉**：203 幀；`Glockbot` → `Glock Bots`；`Claude` 被誤植到結尾。判定 prompt 不穩定，`.env` 已還原為 69 字元。
 - ✅ **`WjUafw0p528` 最終人工修正**：`Cloud` → `Claude`（3）、`Codes` → `Codex`、`Glock Bots` → `Grok Bot`（2）、`DUIT` → `Duet`、結尾 → `科技兔的頻道`；API 快取命中、203 幀；備份見 `storage/backups/*.bak-20261213-193340`／`195226`／`195428`。
 - ✅ **OpenCC 評估**（PR #51）：7 份譯文實測 `s2t`／`s2twp` 誤改多於修正；L2 不採用，L3 可用 `s2tw`＋gate。報告 `docs/opencc_evaluation.md`。
-- ✅ **Whisper 中文繁化（L3）**（`feat/whisper-traditional-l3`，未合併）：`zh` 轉錄後產生 `{video}.{lang}.tw.srt`，原始 `.whisper.srt` 保留；逐段 gate（傳統字比例 <10%）；翻譯 metadata 加 `source_variant: "tw"`。新增 9 項測試，後端 **234 passed**；真實 Groq 20 秒 7/7 段轉換、`WjU` 156/203 段、`IAv0` 2/364 段、二次轉換 0。詳見 `docs/TODO.md` #15。
+- ✅ **Whisper 中文繁化（L3）**（PR #52，merge `8e16978`）：`zh` 轉錄後產生 `{video}.{lang}.tw.srt`，原始 `.whisper.srt` 保留；逐段 gate（傳統字比例 <10%）；翻譯 metadata 加 `source_variant: "tw"`。新增 9 項測試，後端 **234 passed**；真實 Groq 20 秒 7/7 段轉換、`WjU` 156/203 段、`IAv0` 2/364 段、二次轉換 0。詳見 `docs/TODO.md` #15。
 - ✅ **背景處理鎖改為 per-video**（PR #47，merge `ddc912d`）：`processing_lock` → `get_video_processing_lock(video_id)`；同一影片（含不同畫質／URL 形式）仍序列化，不同影片可並行；metadata 在取鎖前抓取。新增 `tests/test_per_video_processing_lock.py` 4 項，後端 **225 passed**；runtime 實測（port 8010）見第 5 節。詳見 `docs/TODO.md` #35。
 
 ---
@@ -91,7 +91,7 @@
 
 - **專案流程**：依 `CLAUDE.md`——從 `main` 切分支、先寫失敗測試、改完跑 `cd backend && uv run pytest -q`、同步文件。
 - **環境**：後端 `uv run`（Python 3.11.12）、ffmpeg 8.1.1、Node 24；所有 Python 指令加 `uv run`。
-- **分支現況**：本文件在 `docs/handoff-no-head-hash` 撰寫；`main` 最新 HEAD 以 `git log --oneline -1` 為準，不寫死 hash（每次 docs PR 合併都會產生新 hash，寫死只會永遠落後一格）。`main` 已包含 R1–R12、Whisper glossary prompt／替換表／per-video／manual revision、per-video 處理鎖與文件。
+- **分支現況**：本文件在 `docs/handoff-l3-merged` 撰寫；`main` 最新 HEAD 以 `git log --oneline -1` 為準，不寫死 hash（每次 docs PR 合併都會產生新 hash，寫死只會永遠落後一格）。`main` 已包含 R1–R12、Whisper glossary prompt／替換表／per-video／manual revision、per-video 處理鎖、Whisper 中文 L3 繁化與文件。
 - **Per-video 處理鎖**：`process_video_task` 以 `get_video_processing_lock(video_id)` 序列化同一影片的 job（含不同畫質／URL 形式），不同影片可並行。metadata（yt-dlp）在取鎖前抓取，因此同影片的並行請求會各自抓一次 metadata（唯讀）。鎖物件不回收，跨程序無保護（多 worker 仍會互撞）。粒度用 per-video 而非 per-video+quality：`storage/videos/`、`storage/subtitles/`、`storage/audio/` 都只以 video_id 區分。
 - **刪除保護**：處理中的影片 DELETE 回 409；檢查與刪除之間仍有極小時序窗口。
 - **靜態檔案**：只公開 `frames/`、`subtitles/`；`videos/`、`results/`、`audio/` 不可直接 GET。
