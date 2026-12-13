@@ -1,6 +1,6 @@
 # Handoff 交接文檔
 
-> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 20:12` ｜ 分支：`docs/handoff-head-391e13c` ｜ 撰寫時 HEAD：`391e13c`（main）
+> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 20:33` ｜ 分支：`docs/handoff-ia-cloud-check` ｜ 撰寫時 HEAD：`a2fe6d6`（main）
 
 ---
 
@@ -38,6 +38,8 @@
 - ✅ **Whisper glossary 後處理替換表**：PR #34（`43670e9`）；`WHISPER_GLOSSARY_REPLACEMENTS`（`wrong=right`、長字優先、區分大小寫）套用全文與 segments；8 項測試；30 秒實測 6 次替換，`Cloud`／`Codes`／`Glockbot`／`AntiGraphity` 全修正。
 - ✅ **本機 `.env`**：`WHISPER_GLOSSARY`（69 字元）＋ `WHISPER_GLOSSARY_REPLACEMENTS`（5 組：Hurder／Herder／Herdacord／Glockbot／Glock Bots）；後端已重啟。
 - ✅ **Per-video 替換表**：`storage/glossary/{video_id}.json` 與全域表合併，同名 key 以 per-video 為準；`WjUafw0p528.json` 已建 4 組；5 項測試。
+- ✅ **IAv0Yi5aDGA 15 段交叉檢查**：15 段無人工對照的內容已抽音檔並用第二次 Groq ASR 比對；11 段原文正確、#6／#11 為短音檔 ASR 誤導、#7 為真錯（`Cloud`→`Claude`）、#14 為命名變體（`herdr-swarm-kit`）。報告：`storage/audio/review/IAv0Yi5aDGA.no_ref_manifest.md`。
+- ✅ **IAv0Yi5aDGA Cloud 修正**：`Cloud`／`Cloud.md` 共 9 處 → `Claude`／`CLAUDE.md`；來源、翻譯、結果 JSON（364 幀）已同步；備份 `storage/backups/*.bak-20261213-201627`。
 - ✅ **`WjUafw0p528` 首次測試（69 字元 prompt）**：1080p、Groq、zh-TW、大綱；221 幀；`Codex`／`Antigravity` 正確，但比較句仍是 `Cloud, Codes, Glockbot, Antigravity`。
 - ✅ **加入 `Claude`／`Grok Bot`（87 字元）重轉**：203 幀；`Glockbot` → `Glock Bots`；`Claude` 被誤植到結尾。判定 prompt 不穩定，`.env` 已還原為 69 字元。
 - ✅ **`WjUafw0p528` 最終人工修正**：`Cloud` → `Claude`（3）、`Codes` → `Codex`、`Glock Bots` → `Grok Bot`（2）、`DUIT` → `Duet`、結尾 → `科技兔的頻道`；API 快取命中、203 幀；備份見 `storage/backups/*.bak-20261213-193340`／`195226`／`195428`。
@@ -71,6 +73,9 @@
 | `storage/backups/*.bak-20261213-195428` | `WjUafw0p528` 結尾修正前 | 回滾用 |
 | `backend/.env`（未版控） | 本機 glossary prompt＋替換表設定 | 本機 |
 | `storage/glossary/WjUafw0p528.json` | `WjUafw0p528` per-video 替換（4 組） | 本機 |
+| `storage/audio/review/IAv0Yi5aDGA.no_ref_manifest.md` | 15 段交叉檢查報告 | 新 |
+| `storage/audio/review/IAv0Yi5aDGA_noref_*.mp3` | 15 段抽聽音檔 | 參考 |
+| `storage/backups/*.bak-20261213-201627` | `IAv0Yi5aDGA` Cloud 修正前備份 | 回滾用 |
 
 ---
 
@@ -78,7 +83,7 @@
 
 - **專案流程**：依 `CLAUDE.md`——從 `main` 切分支、先寫失敗測試、改完跑 `cd backend && uv run pytest -q`、同步文件。
 - **環境**：後端 `uv run`（Python 3.11.12）、ffmpeg 8.1.1、Node 24；所有 Python 指令加 `uv run`。
-- **分支現況**：目前是 `docs/handoff-head-391e13c`；`main` 在 `391e13c`，已包含 R1–R12、Whisper glossary prompt／替換表／per-video 與文件。
+- **分支現況**：目前是 `docs/handoff-ia-cloud-check`；`main` 在 `a2fe6d6`，已包含 R1–R12、Whisper glossary prompt／替換表／per-video 與文件。
 - **全域處理鎖**：`process_video_task` 一次只跑一個 job；不同影片也會排隊。若需要並行，改成 per-video+quality 鎖。
 - **刪除保護**：處理中的影片 DELETE 回 409；檢查與刪除之間仍有極小時序窗口。
 - **靜態檔案**：只公開 `frames/`、`subtitles/`；`videos/`、`results/`、`audio/` 不可直接 GET。
@@ -106,6 +111,8 @@
 - **Whisper glossary 實測**：prompt 確實送出（log 69／87 字元），但效果不穩定。30 秒 A/B：無 prompt 為 `Cloud, Codex, Glockbot, AntiGraphity`；帶 prompt 為 `Claude, Codes, Glockbot, Antigravity`。87 字元版把結尾「科技兔」聽成 `Claude`，因此 `.env` 已移除 `Claude`／`Grok Bot`。
 - **Whisper 後處理替換已實測**：30 秒片段、5 組替換、6 次命中；`Cloud`／`Codes`／`Glockbot`／`AntiGraphity` 全部歸零。長字優先、區分大小寫；generic `Cloud`／`Codes` 未放入全域 `.env`。
 - **Per-video 替換已實測**：`WjUafw0p528.json`（4 組）與全域（5 組）合併 9 組；30 秒片段 6 hits，壞詞歸零；同名 key 以 per-video 為準。
+- **IAv0Yi5aDGA 15 段交叉檢查**：11 段正確、#6／#11 為短音檔 ASR 誤導、#7 真錯已修、#14 命名變體。第二次 ASR 不等於真人聽音檔。
+- **IAv0Yi5aDGA Cloud 修正**：`Cloud` 0、`Claude` 15、`CLAUDE.md` 2；API 同參數回「已載入完整快取結果」。
 - **`WjUafw0p528` 最終結果**：203 幀；`Cloud`／`Codes`／`Glock`／`DUIT` 皆為 0；`Claude` 3、`Codex` 3、`Grok Bot` 2、`Duet` 1、`科技兔` 1；API 同參數回「已載入完整快取結果」。
 
 ---
@@ -114,7 +121,7 @@
 
 - [ ] **`HANDOFF.md` 是否進版控** — 卡在：目前已進 repo；若不想保留，需加入 `.gitignore`；需：使用者決定 — **待確認**
 - [ ] **並行與 ffmpeg 失敗的 runtime 重現** — 卡在：只用單元測試與連續 job 驗證，沒有真正的雙執行緒競態與 ffmpeg 失敗實跑；需：安排測試時間 — **待確認**
-- [ ] **15 段無人工字幕對照的 Whisper 內容未聽音檔確認** — 卡在：只做文字比對，沒有逐段核對音訊；需：抽聽或使用者確認 — **待確認**
+- [ ] **IAv0 15 段仍待真人聽音檔** — 卡在：已完成第二次 ASR＋人工字幕交叉檢查，但沒有真人逐段聽；#14 命名變體也待確認；需：使用者抽聽 `storage/audio/review/*.mp3` — **待確認**
 - [ ] **Per-video 檔案需人工維護** — 卡在：沒有 UI／API，需手動建立 `storage/glossary/{video_id}.json`；需：決定是否加 UI 或維持檔案式 — **待確認**
 - [ ] **重新轉錄可能覆寫人工修正** — 卡在：若 `.whisper.srt`／sidecar 被刪除、provider 更換或走不同路徑，會重新轉錄；需：決定是否把校正版視為正式來源並加保護 — **待確認**
 - [ ] **其他 AI provider 未實測** — 卡在：Claude／Gemini／Ollama 的翻譯／大綱路徑沒有 E2E；需：可用金鑰與排定測試 — **待確認**
@@ -141,6 +148,6 @@
 
 1. **若需要並行處理**：把 `processing_lock` 改成 per-`video_id:quality` 鎖（`backend/app.py`）— 現在全域鎖會讓不同影片排隊。
 2. **決定 `HANDOFF.md` 是否進版控**（若不想保留，加入 `.gitignore`）— Review 文件索引已補。
-3. **抽聽 15 段無人工對照的 Whisper 內容**（`storage/subtitles/IAv0Yi5aDGA.zh.whisper.srt`）— 目前只做文字比對，沒有音檔驗證。
+3. **真人抽聽 15 段 mp3**（`storage/audio/review/IAv0Yi5aDGA_noref_*.mp3`）— 已完成第二次 ASR 交叉檢查；#14 命名變體待確認。
 4. **Per-video 替換表**：已實作 `storage/glossary/{video_id}.json`（與全域合併、per-video 優先）；下一步是決定是否加 UI／API 欄位。
 5. **可選：runtime 重現並行競態與 ffmpeg 失敗** — 目前 R4／R6／R8／R5 的失敗路徑只有單元測試。
