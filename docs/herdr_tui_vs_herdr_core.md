@@ -19,7 +19,7 @@
 | CLI | `herdr` | `hc`（另有視窗程式 `herdr-app`） |
 | 在 pane／terminal 內注入的變數 | `HERDR_ENV=1`、`HERDR_PANE_ID`、`HERDR_TAB_ID`、`HERDR_WORKSPACE_ID`、`HERDR_BIN_PATH`、`HERDR_SOCKET_PATH` | `HC_TERMINAL_ID`、`HC_TERMINAL_SOCKET`、`HC_SCOPE` |
 | 官方文件入口 | <https://herdr.dev/tui/docs/cli-reference/>、<https://herdr.dev/agent-guide.md> | `hc --skill`、`herdr-app --skill`、`~/.config/herdr-app/AGENTS.md` |
-| 本專案是否使用 | 否 | 是 |
+| 本專案使用情形 | 使用者有時使用 | 主要使用 |
 
 `hc --skill`（herdr-core 內建手冊）開頭原文：
 
@@ -28,7 +28,7 @@
 
 > `$HC_TERMINAL_ID` is your address. Terminals you start are your children.
 
-因此本專案判斷是否在 Herdr 內時，**用 `HC_TERMINAL_ID` 或 `hc ls`，不要用 `HERDR_ENV`**。
+因此本專案判斷**本程序**是否在 Herdr terminal 內時，**用 `HC_TERMINAL_ID`，不要用 `HERDR_ENV`**；`hc ls` 只代表 core 可達，不能當作身分判斷。
 
 ## 三態自動偵測
 
@@ -107,7 +107,7 @@ HC_TERMINAL_ID=tX HERDR_ENV=1 bash -c '<上面的 Bash 片段>'                 
 
 ## 本專案的使用規則
 
-- 控制 terminal 一律用 `hc`（`hc ls`、`hc get`、`hc read`、`hc send`、`hc wait`）；不要用舊 `herdr` TUI 的 pane 指令。
+- 依判定使用對應 CLI：`herdr-core` 用 `hc`（`hc ls`、`hc get`、`hc read`、`hc send`、`hc wait`）；`herdr-tui` 用 `herdr` 的 pane 指令；一般終端照平常方式。不要混用兩套指令。
 - **不要修改使用者層級的 Herdr TUI 檔案**：
   - `~/.claude/skills/herdr/SKILL.md`
   - `~/.claude/hooks/herdr-agent-state.ps1`
@@ -120,7 +120,7 @@ HC_TERMINAL_ID=tX HERDR_ENV=1 bash -c '<上面的 Bash 片段>'                 
 
 ## 失敗模式與排查順序
 
-1. **`hc: command not found`**：可能不在 Herdr 環境或 `PATH` 未含 `hc`。先確認 `hc --version`，不要退回 `herdr` TUI。
+1. **`hc: command not found`**：可能不在 herdr-core 的 terminal，或 `PATH` 未含 `hc`。先確認 `hc --version`；若判定為 `herdr-tui` 或一般終端，依對應章節操作，不要假設 `hc` 可用。
 2. **`HERDR_ENV` 是空的，但 `hc` 可用**：正常。herdr-core 不使用 `HERDR_ENV`；用 `HC_TERMINAL_ID` 判斷。
 3. **`HERDR_ENV=1` 與 `HC_TERMINAL_ID` 同時存在**：可能是 core 從 TUI pane 自動啟動而繼承了 TUI 變數（issue #86）。terminal 身分以 `HC_TERMINAL_ID` 為準。
 4. **skill 說「不是在 Herdr 內」**：該 skill 是 Herdr TUI 專用，gate 是 `HERDR_ENV=1`，在 herdr-core 下本來就不成立；不要因此修改 skill。
