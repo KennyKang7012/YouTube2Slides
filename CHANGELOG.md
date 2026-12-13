@@ -15,9 +15,15 @@
 - `/storage` 不再掛載整個目錄（R3）：只公開 `frames/` 與 `subtitles/`；`videos/`、`results/`、`audio/` 的靜態 URL 回 404。前端影格 URL 不變。
 - CORS 收斂（R9）：移除 `allow_origins=["*"]` 與 `allow_credentials=True`，改為 `ALLOWED_ORIGINS` 白名單（預設 `http://localhost:3000`、`http://127.0.0.1:3000`）並關閉 credentials。
 
+### Changed
+
+- 字幕解析改為無狀態（R4）：`SubtitleProcessor` 不再保存 `self.segments`，`get_keyframe_timestamps()`／`get_subtitle_at_time()`／`merge_segments()`／`get_statistics()` 都改為顯式傳入 `segments`，避免並行 job 互相污染。
+- 背景處理序列化（R6）：`process_video_task` 以 `processing_lock` 一次只跑一個 job，避免同影片或不同影片同時寫入 frames／results。代價是第二個 job 會排隊等待。
+- 刪除保護（R8）：`DELETE /api/video/{video_id}` 在該影片有進行中 job 時回 `409`；並以 URL 解析出的影片 ID 提前註冊，縮小刪除與處理的競態窗口。
+
 ### Tests
 
-- 後端 **182 passed**（新增 `tests/test_url_validation.py` 18 項、`tests/test_security_hardening.py` 4 項）。
+- 後端 **186 passed**（新增 `tests/test_url_validation.py` 18 項、`tests/test_security_hardening.py` 4 項、`tests/test_processing_concurrency.py` 4 項）。
 - 前端 **21 passed**（新增 XSS 回歸測試 1 項）。
 
 ## [2026-11-30]

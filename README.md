@@ -275,6 +275,8 @@ GET /api/video/{video_id}/download-frames?quality=1080
 
 `/storage/` 只公開 `frames/` 與 `subtitles/`；`videos/`、`results/`、`audio/` 不再提供靜態下載（直接 GET 會回 404）。
 
+背景處理一次只跑一個 job；同時送出多個請求會排隊，第二個在第一個完成後才開始。
+
 ### 翻譯文字
 ```http
 POST /api/translate
@@ -449,6 +451,7 @@ Access to fetch has been blocked by CORS policy
 | 刪除單一影片 | 項目右側 **🗑️** 並確認 | 呼叫後端刪除該影片**所有畫質**的結果、影片、字幕、翻譯 metadata、frame 資料夾；同時移除同一個 `video_id` 的所有本地歷史項目 |
 
 > 後端 DELETE 是依 `video_id` 執行，會刪除該影片所有畫質/檔案；本地同影片的歷史會一起移除，避免留下失效項目。
+> 若該影片仍在處理中，後端會回 `409`，請等 job 完成後再刪。
 | 清除全部 | 歷史記錄標題右側 **清除全部** 並確認 | 逐筆呼叫後端刪除目前歷史中的所有影片，然後清空本地歷史與 `lastHistorySync` |
 
 「清除全部」的注意事項：
