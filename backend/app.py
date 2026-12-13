@@ -211,7 +211,17 @@ def base_signature_matches(cached: dict, current: dict) -> bool:
     return _signature_matches(cached, current, BASE_SIGNATURE_KEYS)
 
 
-def translation_signature(request: ProcessVideoRequest, source_lang: str, provider_override=None) -> dict:
+def subtitle_source_variant(source_path: str) -> Optional[str]:
+    """Distinguish an OpenCC-traditionalized Whisper source from the raw one."""
+    return "tw" if Path(source_path).name.endswith(".tw.srt") else None
+
+
+def translation_signature(
+    request: ProcessVideoRequest,
+    source_lang: str,
+    provider_override=None,
+    source_variant: Optional[str] = None,
+) -> dict:
     """Translation cache fingerprint; provider_override records a Google fallback."""
     ai_enabled = bool(request.generate_outline and request.ai_provider)
     if provider_override:
@@ -230,7 +240,7 @@ def translation_signature(request: ProcessVideoRequest, source_lang: str, provid
         provider = "google"
         model = None
         effort = None
-    return {
+    signature = {
         "version": TRANSLATION_META_VERSION,
         "source_lang": source_lang,
         "target_lang": request.translate_to or None,
@@ -238,6 +248,11 @@ def translation_signature(request: ProcessVideoRequest, source_lang: str, provid
         "model": model,
         "reasoning_effort": effort,
     }
+    # Only present for L3 traditionalized Whisper sources; old metadata without
+    # the key still matches raw/YouTube sources (see load_cached_translation).
+    if source_variant:
+        signature["source_variant"] = source_variant
+    return signature
 
 
 def translation_meta_path(video_id: str, target_lang: str) -> Path:
@@ -249,6 +264,7 @@ def write_translation_meta(
     request: ProcessVideoRequest,
     source_lang: str,
     provider_used: str,
+    source_variant: Optional[str] = None,
 ):
     if not request.translate_to:
         return
@@ -256,7 +272,9 @@ def write_translation_meta(
     try:
         meta_path.write_text(
             json.dumps(
-                translation_signature(request, source_lang, provider_used),
+                translation_signature(
+                    request, source_lang, provider_used, source_variant
+                ),
                 ensure_ascii=False,
                 indent=2,
             ),
@@ -272,6 +290,7 @@ def load_cached_translation(
     source_lang: str,
     expected_count: int,
     force: bool = False,
+    source_variant: Optional[str] = None,
 ):
     """Return cached translated texts only when the translation fingerprint matches."""
     if force or not request.translate_to:
@@ -282,7 +301,14 @@ def load_cached_translation(
         return None
     try:
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        if meta != translation_signature(request, source_lang):
+        expected = translation_signature(
+            request, source_lang, source_variant=source_variant
+        )
+        # Key-wise comparison keeps old metadata (no source_variant) valid for
+        # raw/YouTube sources while a .tw.srt source misses once and re-translates.
+        if meta.get("source_variant") != source_variant:
+            return None
+        if any(meta.get(key) != value for key, value in expected.items()):
             return None
         cached_segs = subtitle_processor.parse_srt(str(srt_path))
         cached_texts = [seg.text for seg in cached_segs]
@@ -606,6 +632,7 @@ def reprocess_translation_and_outline(
     source_lang, source_path = next(iter(subtitles.items()))
     if not Path(source_path).exists():
         return False
+    source_variant = subtitle_source_variant(source_path)
 
     video_id = cached.get("video_id") or cached_result.get("video_id")
     if not video_id:
@@ -647,6 +674,7 @@ def reprocess_translation_and_outline(
             source_lang,
             len(original_texts),
             force=request.force_retranslate,
+            source_variant=source_variant,
         )
         if cached_translation is not None:
             translated_texts = cached_translation
@@ -672,7 +700,9 @@ def reprocess_translation_and_outline(
             if translation_info["status"] == "partial":
                 invalidate_translation_meta(video_id, request.translate_to)
             else:
-                write_translation_meta(video_id, request, source_lang, provider_used)
+                write_translation_meta(
+                    video_id, request, source_lang, provider_used, source_variant
+                )
             log_job_progress(
                 job_id,
                 step="translate",
@@ -1061,7 +1091,10 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
                 reusable_transcript = find_reusable_whisper_transcript(video_id, provider)
                 if reusable_transcript is not None:
                     primary_lang, transcript_path = reusable_transcript
-                    subtitle_path = str(transcript_path)
+                    subtitle_path = audio_transcription_service.ensure_traditional_transcript(
+                        video_id, primary_lang, str(transcript_path)
+                    )
+                    transcript_path = Path(subtitle_path)
                     subtitles = {primary_lang: subtitle_path}
                     log_job_progress(
                         job_id,
@@ -1249,6 +1282,7 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
                 primary_lang,
                 len(original_subtitle_texts),
                 force=request.force_retranslate,
+                source_variant=subtitle_source_variant(subtitle_path),
             )
             if cached_translation is not None:
                 translated_subtitle_texts = cached_translation
@@ -1280,7 +1314,11 @@ def process_video_task(job_id: str, request: ProcessVideoRequest):
                     invalidate_translation_meta(video_id, request.translate_to)
                 else:
                     write_translation_meta(
-                        video_id, request, primary_lang, provider_used
+                        video_id,
+                        request,
+                        primary_lang,
+                        provider_used,
+                        subtitle_source_variant(subtitle_path),
                     )
                 log_job_progress(
                     job_id,

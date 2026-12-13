@@ -7,7 +7,7 @@
 | 層級 | 路徑 | 何時重用 |
 |---|---|---|
 | 影片 | `storage/videos/{video_id}.{mp4\|webm\|mkv}` | 下載步驟可跳過 |
-| 字幕 | `storage/subtitles/{video_id}.{lang}.srt` 或 `.optimized.srt` | 字幕來源/語言相同 |
+| 字幕 | `storage/subtitles/{video_id}.{lang}.srt`、`.whisper.srt`、`.tw.srt` 或 `.optimized.srt` | 字幕來源/語言相同；Whisper 中文使用 `.tw.srt` |
 | 截圖 | `storage/frames/{video_id}/{quality}/frame_*.jpg` | 畫質、截圖位置/偏移、字幕來源相同 |
 | 翻譯 | `storage/subtitles/{video_id}.{lang}.translated.srt` + `.translated.meta.json` | 目標語言、AI provider/model、reasoning effort 相同 |
 | 結果 | `storage/results/{video_id}_{quality}.json` + `signature` | 全部請求參數相同 |
@@ -20,6 +20,8 @@ storage/
 │   └── {video_id}.{mp4|webm|mkv}
 ├── subtitles/
 │   ├── {video_id}.{lang}.srt
+│   ├── {video_id}.{lang}.whisper.srt      # Whisper 原始字幕
+│   ├── {video_id}.{lang}.tw.srt           # Whisper 中文 s2tw 繁化版
 │   ├── {video_id}.{lang}.optimized.srt
 │   ├── {video_id}.{lang}.translated.srt
 │   └── {video_id}.{lang}.translated.meta.json
@@ -112,6 +114,8 @@ storage/subtitles/{video_id}.{lang}.translated.meta.json
 ```
 
 metadata 記錄 `source_lang`、`target_lang`、`provider`、`model`、`reasoning_effort`。只有完全符合才重用，因此換模型不會誤用舊翻譯。
+
+Whisper 中文來源會多記 `source_variant: "tw"`（`{video}.{lang}.tw.srt`）。舊 metadata 沒有這個欄位視為 `null`：raw／YouTube 來源仍可命中，`.tw.srt` 來源會重翻一次。
 
 舊版翻譯檔沒有 metadata 時，會視為不相符，重新翻譯一次。
 

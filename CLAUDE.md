@@ -121,6 +121,7 @@ TRANSLATION_RETRY_BACKOFF=1,2  # 退避秒數（逗號分隔，0-60）
 - **Whisper glossary**：`audio_transcription.resolve_whisper_prompt()` 讀取 `WHISPER_GLOSSARY`，去重、截斷後作為 `prompt` 傳給 OpenAI／Groq；未設定時不傳。偵測到 prompt 回顯（靜音／音樂段落）時自動重試一次不帶 prompt
 - **Whisper 後處理替換**：`resolve_whisper_replacements()` 讀取 `WHISPER_GLOSSARY_REPLACEMENTS`（`wrong=right`），在 prompt 回顯處理後套用到全文與 segments；長字優先、區分大小寫。`transcribe_video` 會再合併 `storage/glossary/{video_id}.json`，同名 key 以 per-video 為準
 - **Whisper manual revision 保護**：sidecar 記錄 `sha256`／`manual_revision`；手動修改或 provider 不同仍沿用人工修正；覆寫前備份到 `storage/backups/`；強制重轉需刪除 `.whisper.srt` 與 `.whisper.json`
+- **Whisper 中文繁化（L3）**：`transcribe_video()` 對 `zh`（含 `zh-TW`／`zh-Hant`）以 OpenCC `s2tw` 產生 `{video}.{lang}.tw.srt`，並以它作為 frames／翻譯來源；原始 `.whisper.srt` 保留為 source of truth。逐段 gate（`t2s` 傳統字比例 <10%）避免 `核准→覈准`、`和面板→麵板`、`了→瞭` 等切詞誤改；已繁體或人工修正的段落維持原樣。`.tw.srt` 每次沿用時由原始檔重新產生，人工修改 `.tw.srt` 會被覆蓋。翻譯 metadata 用 `source_variant: "tw"` 區分來源；舊 metadata 無此 key 時，raw／YouTube 來源仍命中，`.tw.srt` 來源重翻一次
 - **影格／字幕對齊**：`extract_frames_with_subtitles()` 與 `apply_translated_subtitles()` 都以 `frame["index"]` 對應原始 timestamp；ffmpeg 失敗少一張時不會位移
 - **完整快取影格檢查**：`cached_frames_exist()` 驗證所有 frame 檔存在；缺失時不服務 full cache，改走重跑
 - **AI 翻譯觸發條件**（`process_video_task()`）: 需要 `request.generate_outline and request.ai_provider` 同時為真；否則使用 Google Translate
@@ -162,7 +163,9 @@ storage/
 ├── results/
 │   └── {video_id}_{quality}.json  # signature + cache + result（歷史記錄來源）
 ├── subtitles/
-│   ├── {video_id}.{lang}.srt      # 原始或 Whisper 字幕
+│   ├── {video_id}.{lang}.srt      # YouTube 字幕
+│   ├── {video_id}.{lang}.whisper.srt  # Whisper 原始字幕（source of truth）
+│   ├── {video_id}.{lang}.tw.srt   # Whisper 中文 s2tw 繁化版（實際使用）
 │   ├── {video_id}.{lang}.optimized.srt
 │   ├── {video_id}.{lang}.translated.srt
 │   └── {video_id}.{lang}.translated.meta.json
@@ -228,7 +231,7 @@ cd backend && uv sync
 - [docs/yt_dlp_download_error_analysis.md](docs/yt_dlp_download_error_analysis.md)
 - [docs/upgrade_python_and_requirements.md](docs/upgrade_python_and_requirements.md)
 
-## 已知限制（2026-11-29）
+## 已知限制（2026-12-13）
 
 - 舊版結果沒有 `signature`、舊翻譯沒有 metadata：升級後第一次請求會完整重跑／重新翻譯一次。
 - Google Translate 429 會中止剩餘段落並標記 `partial`，不再靜默回原文。舊的 `translate_subtitle_segments()` / `translate_srt_file()` 已刪除，Google 只剩 `translate_text()`（失敗拋錯）與 `batch_translate()`（回 `TranslationOutcome`）。
@@ -238,6 +241,8 @@ cd backend && uv sync
 - Whisper 語言名稱已正規化為 ISO 639-1（`Chinese` → `zh`），字幕檔為 `{video}.zh.srt`；Google 來源把 `zh` 映射為 `zh-CN`（`deep_translator` 不接受裸 `zh`）。若來源其實是繁體，Google 可能先繁→簡再翻回，用詞可能走樣（未觀測到）。
 - Whisper 轉錄會寫 sidecar `{video}.{lang}.whisper.json`，`find_reusable_whisper_transcript()` 只沿用「有標記且 provider 相符」的檔案，否則退回舊命名偵測或重新轉錄。
 - Whisper 字幕存為 `{video}.{lang}.whisper.srt`（A-lite），與 YouTube 的 `{video}.{lang}.srt` 並存、不再互相覆寫；舊命名檔案保留，沿用時優先 `.whisper.srt`。副作用：同語言會有兩份字幕檔（KB 級）；`DELETE /api/video/{id}` 會一併清理。
+- **L3 繁化的限制**：只處理 `zh`，其他語言不轉；逐段 gate 會跳過「已繁體比例 ≥10%」的段落，因此混合段中的少量簡體字可能保留（實測 `IAv0` 364 段只改 2 段，`WjU` 203 段改 156 段）。OpenCC 的切詞錯誤無法完全避免，需人工抽查。既有結果不會自動重生 `.tw.srt`；要套用需重新轉錄（刪除 `.whisper.srt`／`.whisper.json`）。`.tw.srt` 是衍生檔，人工修改會在下次沿用時被覆蓋。
+- **L2 未套 OpenCC**：翻譯輸出不做 s2t／s2twp（實測誤改多於修正，見 `docs/opencc_evaluation.md`）；若 Ollama 等模型殘留簡體，目前只能在 provider 層另行處理，尚未實作。
 - **翻譯檔仍不分來源**：`{video}.{target}.translated.srt` 只有一份，YouTube 與 Whisper 來源翻同一語言會互相覆寫（既有設計）。
 - Whisper 輸出本身偏簡體，目前**沒有**套 OpenCC；是否做翻譯輸出（L2）或原始字幕（L3）繁化，風險與做法見 `docs/TODO.md` #14／#15。
 - `/api/ai-providers` 已排除 `.env` 佔位字串（`services/ai_keys.py`），但只影響「是否顯示為可用」；實際呼叫仍用 `.env` 的 key，佔位值會失敗並標成 `partial`。

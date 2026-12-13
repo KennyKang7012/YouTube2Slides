@@ -11,6 +11,7 @@
 - `WHISPER_GLOSSARY_REPLACEMENTS`：`wrong=right` 精確替換表，長字優先、區分大小寫，套用到全文與 segments；用於 prompt 無法穩定修正的產品名。新增 8 項測試。
 - Per-video 替換表：`storage/glossary/{video_id}.json`，與全域替換表合併、同名 key 以 per-video 為準；適合 `Cloud`／`Codes` 這類上下文相關詞。新增 5 項測試。
 - Whisper manual revision 保護：sidecar 記錄 `sha256`／`manual_revision`，人工修正即使 provider 變更也沿用；覆寫前備份到 `storage/backups/`。新增 5 項測試。
+- Whisper 中文繁化（L3）：`zh` 轉錄後以 OpenCC `s2tw` 產生 `{video}.{lang}.tw.srt`，原始 `.whisper.srt` 保留並作為 frames／翻譯來源；逐段 gate（`t2s` 傳統字比例 <10%）避免 `核准→覈准`、`和面板→麵板`、`了→瞭` 等誤改。新增依賴 `opencc-python-reimplemented==0.1.7`、`backend/services/chinese_conversion.py` 與 9 項測試。
 
 ### Fixed
 
@@ -31,6 +32,7 @@
 - 字幕解析改為無狀態（R4）：`SubtitleProcessor` 不再保存 `self.segments`，`get_keyframe_timestamps()`／`get_subtitle_at_time()`／`merge_segments()`／`get_statistics()` 都改為顯式傳入 `segments`，避免並行 job 互相污染。
 - 背景處理序列化（R6）：`process_video_task` 以 `processing_lock` 一次只跑一個 job，避免同影片或不同影片同時寫入 frames／results。代價是第二個 job 會排隊等待。
 - 背景處理鎖改為 per-video（R6 後續）：`processing_lock` 換成 `get_video_processing_lock(video_id)`，同一影片（含不同畫質、不同 URL 形式）仍序列化，不同影片可並行；metadata 在取鎖前抓取（唯讀）。鎖物件隨處理過的影片保留至程序結束（每個僅數十 bytes）。
+- 翻譯 metadata 新增 `source_variant`：Whisper `.tw.srt` 來源記為 `"tw"`，避免沿用簡體來源的舊翻譯；舊 metadata 沒有此欄位時 raw／YouTube 來源仍命中。
 - 刪除保護（R8）：`DELETE /api/video/{video_id}` 在該影片有進行中 job 時回 `409`；並以 URL 解析出的影片 ID 提前註冊，縮小刪除與處理的競態窗口。
 - 移除死碼 `TRANSLATION_SIGNATURE_KEYS`（R12）。
 
@@ -41,7 +43,8 @@
 
 ### Tests
 
-- 後端 **225 passed**（新增 `tests/test_url_validation.py` 18 項、`tests/test_security_hardening.py` 4 項、`tests/test_processing_concurrency.py` 4 項、`tests/test_per_video_processing_lock.py` 4 項、`tests/test_frame_integrity.py` 3 項、`tests/test_review_cleanup.py` 5 項、`tests/test_whisper_glossary.py` 9 項、`tests/test_whisper_replacements.py` 8 項、`tests/test_whisper_per_video_glossary.py` 5 項、`tests/test_whisper_manual_revision.py` 5 項）。
+- 後端 **234 passed**（新增 `tests/test_url_validation.py` 18 項、`tests/test_security_hardening.py` 4 項、`tests/test_processing_concurrency.py` 4 項、`tests/test_per_video_processing_lock.py` 4 項、`tests/test_frame_integrity.py` 3 項、`tests/test_review_cleanup.py` 5 項、`tests/test_whisper_glossary.py` 9 項、`tests/test_whisper_replacements.py` 8 項、`tests/test_whisper_per_video_glossary.py` 5 項、`tests/test_whisper_manual_revision.py` 5 項、`tests/test_whisper_traditional.py` 9 項）。
+- Whisper L3 runtime：20 秒 Groq 片段 7/7 段繁化；`WjU` 203 段改 156 段；`IAv0` 364 段改 2 段；二次轉換 0 段。
 - per-video 鎖 runtime 驗證：`WjUafw0p528` 與 `IAv0Yi5aDGA` 同時送出，兩個 job 的 `prepare`／`metadata` 在 1.5 ms 內先後開始且 metadata 時段重疊（舊全域鎖下第二個 job 會排到第一個完成後）；兩者都 `completed`、命中完整快取（203／364 幀）。同影片兩個請求也都 `completed`，203 幀。
 - 前端 **21 passed**（新增 XSS 回歸測試 1 項）。
 - **E2E（修正後）**：

@@ -6,7 +6,7 @@
 - 智慧斷句與字幕最佳化(支援中/日/韓等 CJK 字元)。
 - 擷取關鍵畫面,生成「逐頁幻燈片」觀看流程。
 - 可選擇翻譯與 AI 產生影片大綱(支援 OpenAI / Claude / Gemini / 本機 Ollama)。
-- AI 語音辨識生成字幕(支援 OpenAI Whisper 與 Groq Whisper,無字幕影片適用)。
+- AI 語音辨識生成字幕(支援 OpenAI Whisper 與 Groq Whisper,無字幕影片適用)；中文輸出會以 OpenCC `s2tw` 逐段繁化並保留原始字幕。
 - 分層快取:換語言或模型時重用影片/截圖,只重跑翻譯與大綱;可強制重翻或清除快取。
 
 ## 功能特色
@@ -364,6 +364,8 @@ YouTube2Slides/
 │   │   └── {video_id}.{mp4|webm|mkv}   # 下載的影片，容器由 yt-dlp 決定
 │   ├── subtitles/
 │   │   ├── {video_id}.{lang}.srt
+│   │   ├── {video_id}.{lang}.whisper.srt   # Whisper 原始字幕
+│   │   ├── {video_id}.{lang}.tw.srt        # Whisper 中文繁化版（實際使用）
 │   │   ├── {video_id}.{lang}.optimized.srt
 │   │   ├── {video_id}.{lang}.translated.srt
 │   │   └── {video_id}.{lang}.translated.meta.json
@@ -473,7 +475,7 @@ Access to fetch has been blocked by CORS policy
 - 舊版結果沒有 `signature`、舊翻譯沒有 metadata：升級後第一次請求會完整重跑／重新翻譯一次。
 - Google Translate 或 AI 翻譯失敗時會保留原文並把 `translation.status` 標為 `partial`；429／401／403 等永久性錯誤不重試並中止剩餘批次。`partial` 結果不寫翻譯 metadata，也不會被完整快取當成命中。
 - 影格寬度依畫質輸出（360→640、480→854、720→1280、1080→1920），來源較窄時不放大。1080p 的 storage 佔用約為 1280 寬的 1.82 倍（503 張影片實測 1.21 GB → 2.21 GB），細節見 `docs/TODO.md` #4。
-- Whisper 回傳的語言名稱會正規化為 ISO 639-1（`Chinese` → `zh`）；Whisper 輸出本身偏簡體，目前未套 OpenCC，部分模型可能只轉部分繁體。
+- Whisper 回傳的語言名稱會正規化為 ISO 639-1（`Chinese` → `zh`）。中文輸出會以 OpenCC `s2tw` 產生 `{video}.{lang}.tw.srt` 並作為字幕來源；原始 `.whisper.srt` 保留。逐段 gate 會跳過已繁體比例 ≥10% 的段落，因此混合段中的少量簡體字可能保留；OpenCC 仍可能有切詞誤改，需人工抽查。既有結果不會自動重生，需重新轉錄。
 - Whisper glossary prompt 只降低拼錯機率，不保證；靜音／音樂段落可能回顯（程式會自動重試一次不帶 prompt）。需要 deterministic 拼法時用 `WHISPER_GLOSSARY_REPLACEMENTS`（精確替換；generic 詞如 `Cloud`／`Codes` 可能誤改）。
 - 人工修正過的 Whisper 字幕會在 sidecar 記錄 `sha256`／`manual_revision`；provider 更換仍沿用，覆寫前會備份到 `storage/backups/`。要強制重轉，刪除 `.whisper.srt` 與 `.whisper.json`。
 

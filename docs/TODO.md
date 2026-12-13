@@ -14,7 +14,7 @@
 | ✅ | 13 | 測試覆蓋缺口（快取判斷） | P3 |
 | ✅ | 2 | Whisper 語言名稱正規化（僅 L1，OpenCC 另列 #14/#15） | P1 |
 | ⏸ | 14 | 翻譯輸出套 OpenCC（L2） | P2 |
-| ⏸ | 15 | 原始字幕套 OpenCC 另存（L3） | P2 |
+| ✅ | 15 | 原始字幕套 OpenCC 另存（L3） | P2 |
 | ✅ | 16 | 代碼形式的 Whisper 字幕不自動沿用 | P2 |
 | ✅ | 17 | Whisper 輸出與 YouTube 字幕同名覆寫（`.en.srt`） | P1 |
 | ✅ | 4 | `compress_frame` 固定 1280 寬上限 | P2 |
@@ -215,9 +215,26 @@
   - **依賴**：`opencc-python-reimplemented`（純 Python、無編譯風險但較慢）或 `opencc`（C++、快但 Windows wheel 需驗證）。
 - **驗證**：用曾經殘留簡體的 Ollama 輸出重跑，統計「只屬於簡體」字元應為 0；抽 20 段人工比對用詞是否被不當替換。
 
-### 15. 原始字幕套 OpenCC 另存（L3） — ⏸ 需決策
+### 15. 原始字幕套 OpenCC 另存（L3） — ✅ 完成（`feat/whisper-traditional-l3`）
 
-- **2026-12-13 評估資料**：簡體來源套 `s2tw` 可修正 1,134–1,635 字（275–467 段），混合來源（`WjU` Whisper）修正 791 字／160 段；逐段 gate（傳統字比例 <10%）可避開多數混合段，但仍會漏 4 段。`s2tw` 仍有 `和面板→和麵板`、`了→瞭` 等切詞錯誤，必須保留原檔並抽查。詳見 [docs/opencc_evaluation.md](opencc_evaluation.md)。
+- **2026-12-13 決策**：採用 `s2tw`＋逐段 gate（傳統字比例 <10%）。翻譯輸出（L2）仍不套，見 #14。
+- **做法**：
+  - 新增 `backend/services/chinese_conversion.py`：`convert_text()`（逐段 gate）、`convert_srt_file()`（保留時間軸、回傳變更段數）、`is_chinese_language()`。
+  - `audio_transcription.ensure_traditional_transcript()` 對 `zh` 產生 `{video}.{lang}.tw.srt`；原始 `.whisper.srt` 保留，sidecar `sha256` 仍以原始檔計算。
+  - `transcribe_video()` 回傳 `.tw.srt` 作為 `subtitle_path`；重用既有 Whisper 字幕時也重新產生 `.tw.srt`，人工修改 `.whisper.srt` 會反映。
+  - 翻譯 metadata 新增 `source_variant: "tw"`；舊 metadata 無此 key 時 raw／YouTube 來源仍命中，`.tw.srt` 來源重翻一次。
+  - 新增依賴 `opencc-python-reimplemented==0.1.7`（純 Python）。
+- **驗證**：
+  - `tests/test_whisper_traditional.py` 9 項：gate、SRT 時間軸與原檔不動、非中文不轉、`transcribe_video` 回傳 `.tw.srt`、人工修改後重生、翻譯 cache variant 新舊相容。
+  - 後端 **234 passed**。
+  - 真實 Groq 20 秒片段（`WjUafw0p528` 60–80s）：7/7 段簡體→繁體，`.whisper.srt`／`.tw.srt` 並存，回傳 `.tw.srt`。
+  - 真實檔重跑：`WjU` 203 段改 156 段；`IAv0`（人工繁體化）364 段只改 2 段（`够→夠`、`贴→貼`），已繁體段未被誤改；二次轉換 0 段（idempotent）。
+- **限制**：
+  - gate 會跳過混合段，少量簡體字可能殘留。
+  - OpenCC 切詞錯誤無法完全避免；`IAv0` 的「筆價格」是轉錄錯誤，OpenCC 不會修。
+  - 既有結果不會自動重生 `.tw.srt`；需重新轉錄。
+  - `.tw.srt` 是衍生檔，人工修改會在下次沿用時被覆蓋。
+- **評估資料**：簡體來源套 `s2tw` 可修正 1,134–1,635 字（275–467 段），混合來源（`WjU` Whisper）修正 791 字／160 段；逐段 gate 可避開多數混合段。詳見 [docs/opencc_evaluation.md](opencc_evaluation.md)。
 - **目標**：連原文都顯示繁體，而不是只有譯文。
 - **做法**：Whisper 產出後另存 `{video}.{lang}.tw.srt` 並保留原檔，結果 JSON 明確記錄使用哪一份。
 - **風險**：

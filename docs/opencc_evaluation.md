@@ -2,7 +2,7 @@
 
 最後更新：2026-12-13
 評估者：Claude Code（自動化分析＋抽樣人工判讀）
-狀態：**評估完成，待決策**（`docs/TODO.md` #14／#15 維持 ⏸）
+狀態：**L3 已採用（2026-12-13，`feat/whisper-traditional-l3`）；L2 不採用**（TODO #14 仍 ⏸、#15 已完成）
 
 ## 範圍與前置
 
@@ -136,6 +136,11 @@ PYTHONIOENCODING=utf-8 uv run --with opencc-python-reimplemented python ../docs/
 2. **L3 若要做**：`transcribe_video` 後另存 `{video}.{lang}.tw.srt`，套 `s2tw` 前先做逐段 gate，原檔保留；結果 JSON 記錄使用哪一份。需要同步 `subtitles` key、翻譯來源與快取 signature，`TRANSLATION_META_VERSION` 也要 bump。
 3. **不要用 `s2twp` 當繁化工具**：詞彙改寫與繁化是兩件事，應分開決策。
 4. **若仍要在 L2 做**：只能建立「簡體字專用」保守對照表（排除 `才/台/面/核/了/后/干/里` 等歧義字），並加 `头发/皇后/公里/明了/和面` 等片語黑名單；維護成本高，且每次 OpenCC 升級都要重驗。
+
+## 後續（2026-12-13）
+
+- **L3 已實作**：`backend/services/chinese_conversion.py` 以 `s2tw`＋逐段 gate 繁化 Whisper 中文輸出，另存 `{video}.{lang}.tw.srt`；原始 `.whisper.srt` 保留。驗證見 `docs/TODO.md` #15。
+- **L2 不實作**：翻譯輸出維持原樣；若 Ollama 等模型殘留簡體，改在 provider 層偵測與重試（尚未實作）。
 
 ## 相關文件
 

@@ -74,16 +74,28 @@ Prompt／全域替換改完後需重啟後端（`load_dotenv()` 在啟動時讀�
 - 要強制重新轉錄：刪除 `.whisper.srt` 與 `.whisper.json`。
 - 目前 `IAv0Yi5aDGA`、`WjUafw0p528` 已標記 manual revision。
 
+## 繁體化（L3，2026-12-13）
+
+- 只對中文（`zh`／`zh-TW`／`zh-Hant`）處理；其他語言不轉。
+- 轉錄後以 OpenCC `s2tw` 產生 `{video_id}.{lang}.tw.srt`，**原始 `.whisper.srt` 保留**為 source of truth；frames／翻譯都使用 `.tw.srt`。
+- 逐段 gate：先算該段「傳統字比例」（`t2s` 會改動的字元比例），**低於 10%** 才套 `s2tw`。已繁體或人工修正過的段落維持原樣，避免 `核准→覈准`、`和面板→麵板`、`了→瞭` 這類切詞誤改。
+- `.tw.srt` 每次沿用時由目前的 `.whisper.srt` 重新產生；人工修改 `.whisper.srt` 會反映到 `.tw.srt`，但直接修改 `.tw.srt` 會被覆蓋。
+- 翻譯 metadata 會多記 `source_variant: "tw"`；舊 metadata 沒有此 key，raw／YouTube 來源照常命中，`.tw.srt` 來源會重翻一次。
+- 實測：20 秒 Groq 片段 7/7 段轉換；`WjUafw0p528` 203 段改 156 段；`IAv0Yi5aDGA`（已人工繁體化）364 段只改 2 段。
+- 已知限制：混合段中的少量簡體字可能被 gate 跳過；OpenCC 仍可能切詞錯誤；既有結果不會自動重生 `.tw.srt`。
+- 完整評估、誤改樣本與重現腳本見 `docs/opencc_evaluation.md`、`docs/opencc_eval.py`。
+
 ## 技術細節
 
 ### 流程
 
 ```
 影片 (.mp4)
-  → extract_audio_from_video()   # ffmpeg 抽取音訊為 .mp3（16kHz mono）
-  → transcribe_audio()           # 呼叫 Whisper API
-  → save_transcription_as_srt()  # 轉為 SRT 字幕檔
-  → 儲存至 storage/subtitles/{video_id}.{lang}.srt
+  → extract_audio_from_video()        # ffmpeg 抽取音訊為 .mp3（16kHz mono）
+  → transcribe_audio()                # 呼叫 Whisper API
+  → save_transcription_as_srt()       # 原始字幕 → {video_id}.{lang}.whisper.srt
+  → ensure_traditional_transcript()   # 中文另存 {video_id}.{lang}.tw.srt（s2tw＋gate）
+  → 回傳 .tw.srt 路徑給 frames／翻譯使用
 ```
 
 ### 提供商分支邏輯（`audio_transcription.py`）
@@ -134,24 +146,11 @@ used_api_key = api_key or self.groq_api_key    # Groq
 - Groq 免費方案有每分鐘請求數限制，長影片建議使用 OpenAI 或付費方案
 - **目前不做音訊切片**：64kbps/16kHz mono 約 0.48MB/分鐘，25MB API 上限推測約 50 分鐘。超過會失敗並回退 YouTube 字幕；若原片無字幕則 job 失敗。
 
-## 已知問題（2026-11-29）
+## 繁體轉換現況（2026-12-13）
 
-### Whisper 語言名稱造成繁體轉換不完全
+Whisper 語言名稱已正規化（`Chinese` → `zh`），存成 `{video_id}.zh.whisper.srt`；中文輸出再經 OpenCC `s2tw` 逐段繁化，另存 `.zh.tw.srt` 作為實際字幕來源（見上一節）。
 
-Groq/OpenAI 回傳的 `language` 可能是語言名稱（例如 `Chinese`），目前直接存成 `storage/subtitles/{video_id}.Chinese.srt`，並作為 AI 翻譯的 `source_lang`。
-
-實測差異：
-
-- Ollama `deepseek-v4.1-flash:cloud`：527 段中前 6 段與原文完全相同，另有部分簡體殘留。
-- OpenAI `gpt-6-sol`：503 段測試為 0 個「只屬於簡體」的字元殘留。
-
-這是模型行為，不是保證。建議修法：
-
-1. 把 Whisper 語言名稱正規化為 `zh-CN` / `zh-TW` 等代碼。
-2. 中文→繁體時使用 OpenCC 做確定性轉換，不依賴 LLM。
-3. 翻譯後檢查簡體字並重翻或標記失敗。
-
-目前尚未實作。
+翻譯輸出（L2）**沒有**套 OpenCC：實測 `s2t`／`s2twp` 在已繁體譯文上誤改多於修正（`核准→覈准`、`通過→透過`、`文件→檔案`），目前 OpenAI 譯文的簡體殘留接近零。若 Ollama 等模型殘留簡體，應在 provider 層偵測與重試，尚未實作。完整數據見 `docs/opencc_evaluation.md`。
 
 ---
 
