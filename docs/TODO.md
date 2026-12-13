@@ -36,6 +36,9 @@
 | ✅ | 25 | 刪除與處理競態（R8） | P2 |
 | ✅ | 26 | ffmpeg 失敗造成字幕／畫面錯位（R5） | P1 |
 | ✅ | 27 | full-cache 不檢查影格存在（R7） | P2 |
+| ✅ | 28 | ffprobe 字串 `eval()`（R10） | P2 |
+| ✅ | 29 | 快取翻譯 metadata 遺失（R11） | P3 |
+| ✅ | 30 | `TRANSLATION_SIGNATURE_KEYS` 死碼（R12） | P3 |
 
 ---
 
@@ -353,3 +356,28 @@
 - **驗證**：`tests/test_frame_integrity.py` 的直接測試；實檔核對：現有結果回 `True`、把一個 path 改成不存在回 `False`；實跑同參數仍正常命中「已載入完整快取結果」。
 - **限制**：只檢查路徑存在，不檢查檔案內容是否為有效 JPEG。
 - **來源**：`docs/Review.md` R7（PR #22）。
+
+### 28. ffprobe 字串 `eval()`（R10） — ✅ 完成（`chore/review-cleanup`）
+
+- **位置**：`backend/services/frame_extractor.py`（`get_video_info`）
+- **問題**：`fps = eval(video_info['r_frame_rate'])` 對 ffprobe 回傳字串求值；惡意或異常檔可能執行任意程式碼。
+- **做法**：改用 `Fraction(r_frame_rate)`；非法值或除零回 `fps = 0.0`。此方法目前無主流程呼叫端，影響有限。
+- **驗證**：`tests/test_review_cleanup.py` 兩項（`30000/1001` 正確解析、`not-a-fraction` 不拋錯回 0.0）；後端 **194 passed**。
+- **來源**：`docs/Review.md` R10（PR #22）。
+
+### 29. 快取翻譯命中時 metadata 遺失（R11） — ✅ 完成（`chore/review-cleanup`）
+
+- **位置**：`backend/app.py`（`reprocess_translation_and_outline`）
+- **問題**：partial reprocess 走 `load_cached_translation()` 時 `translation_info` 維持 `None`，結果 JSON 寫入 `translation: null`。
+- **做法**：新增 `cached_translation_info()`，從 `.translated.meta.json` 讀 `provider`，回傳 `{provider, status: "complete"}`；meta 缺失時 fallback `provider: "cached"`。
+- **驗證**：`tests/test_review_cleanup.py` 的 helper 與 reprocess 整合測試；後端 **194 passed**。
+- **限制**：只補 `provider`／`status`，不重算 `model`／`reasoning_effort`。
+- **來源**：`docs/Review.md` R11（PR #22）。
+
+### 30. `TRANSLATION_SIGNATURE_KEYS` 死碼（R12） — ✅ 完成（`chore/review-cleanup`）
+
+- **位置**：`backend/app.py`
+- **問題**：常數定義後從未使用，容易誤導維護者對快取鍵的認知。
+- **做法**：直接刪除；`grep` 確認無其他引用。
+- **驗證**：`grep -rn "TRANSLATION_SIGNATURE_KEYS"` 無結果；後端 **194 passed**。
+- **來源**：`docs/Review.md` R12（PR #22）。

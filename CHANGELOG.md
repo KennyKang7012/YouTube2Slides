@@ -11,6 +11,8 @@
 - `POST /api/video/info`、`POST /api/video/process` 的 `url` 未驗證（R2 SSRF）：新增 YouTube host 白名單（`backend/models/schemas.py`），只接受 http(s) 的 `youtube.com`／子網域與 `youtu.be`，拒絕 `file://`、內網與其他網域；新增 18 項 pytest。
 - ffmpeg 局部失敗時字幕與畫面錯位（R5）：`extract_frames_with_subtitles()` 與翻譯指派改用 `frame["index"]` 對齊原始時間點，不再按清單位置配對。
 - 完整快取命中未檢查影格檔存在（R7）：新增 `cached_frames_exist()`；影格缺失時不直接回快取，改走重跑。
+- ffprobe `r_frame_rate` 使用 `eval()`（R10）：改用 `Fraction` 解析，非法值回 `0.0`，不再有程式碼執行風險。
+- 快取翻譯命中時 `translation` 為 `null`（R11）：新增 `cached_translation_info()`，從 meta 補回 `provider` 與 `status: complete`。
 
 ### Security
 
@@ -22,10 +24,11 @@
 - 字幕解析改為無狀態（R4）：`SubtitleProcessor` 不再保存 `self.segments`，`get_keyframe_timestamps()`／`get_subtitle_at_time()`／`merge_segments()`／`get_statistics()` 都改為顯式傳入 `segments`，避免並行 job 互相污染。
 - 背景處理序列化（R6）：`process_video_task` 以 `processing_lock` 一次只跑一個 job，避免同影片或不同影片同時寫入 frames／results。代價是第二個 job 會排隊等待。
 - 刪除保護（R8）：`DELETE /api/video/{video_id}` 在該影片有進行中 job 時回 `409`；並以 URL 解析出的影片 ID 提前註冊，縮小刪除與處理的競態窗口。
+- 移除死碼 `TRANSLATION_SIGNATURE_KEYS`（R12）。
 
 ### Tests
 
-- 後端 **189 passed**（新增 `tests/test_url_validation.py` 18 項、`tests/test_security_hardening.py` 4 項、`tests/test_processing_concurrency.py` 4 項、`tests/test_frame_integrity.py` 3 項）。
+- 後端 **194 passed**（新增 `tests/test_url_validation.py` 18 項、`tests/test_security_hardening.py` 4 項、`tests/test_processing_concurrency.py` 4 項、`tests/test_frame_integrity.py` 3 項、`tests/test_review_cleanup.py` 5 項）。
 - 前端 **21 passed**（新增 XSS 回歸測試 1 項）。
 
 ## [2026-11-30]
