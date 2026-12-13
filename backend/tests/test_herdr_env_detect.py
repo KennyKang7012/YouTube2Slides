@@ -28,6 +28,8 @@ ENV_KEYS = [
     "HERDR_TAB_ID",
     "TERM_PROGRAM",
     "TERM_PROGRAM_VERSION",
+    "WSL_DISTRO_NAME",
+    "WSL_INTEROP",
 ]
 
 CASES = [
@@ -60,6 +62,12 @@ CASES = [
         {"HC_TERMINAL_ID": "tX", "HERDR_ENV": "1", "TERM_PROGRAM": "ghostty"},
         "herdr-core",
         "HERDR_ENV=1 also set",
+    ),
+    (
+        "wsl",
+        {"WSL_DISTRO_NAME": "Ubuntu"},
+        "plain-terminal",
+        "WSL environment detected",
     ),
 ]
 
@@ -101,6 +109,7 @@ def _assert_result(proc, expected_environment, warning):
         expected_environment in {"herdr-core", "herdr-app-core"}
     )
     assert data["in_tui_pane"] is (expected_environment == "herdr-tui")
+    assert isinstance(data["wsl_detected"], bool)
     assert data["hc_available"] is None  # --no-tools
 
     warnings = data.get("warnings", [])

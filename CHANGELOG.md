@@ -10,6 +10,10 @@
 - 新增專案層級技能包 `.claude/skills/herdr-env-detect/`：跨平台 Bash／PowerShell 偵測 Herdr App + herdr-core、僅 herdr-core、Herdr TUI 與一般終端，輸出可用 CLI 與 `--verify` 版本／server 檢查；含自我測試與 10 項 pytest。
 - `CLAUDE.md` 與 `README.md` 文件索引加入技能包。
 
+### Fixed
+
+- `herdr-env-detect`：Bash／PowerShell 偵測新增 WSL 判斷與警告（Windows 的 `HC_*`／`HERDR_*` 不會繼承），文件改為 Windows 優先使用 PowerShell 版或 Git Bash；新增 `wsl_detected` 欄位，Bash／PowerShell 自我測試各 6 項、pytest 新增 2 項（總 247）。
+
 ## [2026-12-13]
 
 ### Added

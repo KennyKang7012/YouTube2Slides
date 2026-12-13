@@ -88,7 +88,7 @@ else { "plain terminal" }
 
 - **Herdr TUI ≠ Herdr App + herdr-core**：`HERDR_ENV`／`HERDR_PANE_ID` 等是舊 `herdr` TUI 的變數；herdr-core 的 terminal 只有 `HC_TERMINAL_ID`、`HC_TERMINAL_SOCKET`、`HC_SCOPE`。判斷順序：先看 `TERM_PROGRAM=herdr` 加 `HERDR_ENV=1` 是否為 TUI pane，再看 `HC_TERMINAL_ID` 是否為 core terminal；不要單獨用一個變數下結論。差異與依據見 [docs/herdr_tui_vs_herdr_core.md](docs/herdr_tui_vs_herdr_core.md)。
 - 不要修改使用者層級的 TUI 檔案（見上）。
-- 快速偵測與驗收：`.claude/skills/herdr-env-detect/`（Bash `scripts/detect.sh`／PowerShell `scripts/detect.ps1`）；支援 Herdr App + herdr-core、僅 herdr-core、Herdr TUI、一般終端，`--verify` 可檢查版本與 server 狀態。
+- 快速偵測與驗收：`.claude/skills/herdr-env-detect/`（Bash `scripts/detect.sh`／PowerShell `scripts/detect.ps1`）；支援 Herdr App + herdr-core、僅 herdr-core、Herdr TUI、一般終端，`--verify` 可檢查版本與 server 狀態。Windows 用 PowerShell 版或 Git Bash（WSL 不繼承 Windows 環境變數）。
 
 ## Python 環境管理
 
