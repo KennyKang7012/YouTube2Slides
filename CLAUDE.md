@@ -88,6 +88,7 @@ else { "plain terminal" }
 
 - **Herdr TUI ≠ Herdr App + herdr-core**：`HERDR_ENV`／`HERDR_PANE_ID` 等是舊 `herdr` TUI 的變數；herdr-core 的 terminal 只有 `HC_TERMINAL_ID`、`HC_TERMINAL_SOCKET`、`HC_SCOPE`。判斷順序：先看 `TERM_PROGRAM=herdr` 加 `HERDR_ENV=1` 是否為 TUI pane，再看 `HC_TERMINAL_ID` 是否為 core terminal；不要單獨用一個變數下結論。差異與依據見 [docs/herdr_tui_vs_herdr_core.md](docs/herdr_tui_vs_herdr_core.md)。
 - 不要修改使用者層級的 TUI 檔案（見上）。
+- 快速偵測與驗收：`.claude/skills/herdr-env-detect/`（Bash `scripts/detect.sh`／PowerShell `scripts/detect.ps1`）；支援 Herdr App + herdr-core、僅 herdr-core、Herdr TUI、一般終端，`--verify` 可檢查版本與 server 狀態。
 
 ## Python 環境管理
 
@@ -294,6 +295,7 @@ cd backend && uv sync
 - [docs/Review.md](docs/Review.md)：2026-12-13 code review（12 項 finding、修復狀態、驗證與優先修正清單）
 - [docs/opencc_evaluation.md](docs/opencc_evaluation.md)：OpenCC L2／L3 套用評估（實測數據、誤改樣本、建議；重現腳本 `docs/opencc_eval.py`）
 - [docs/herdr_tui_vs_herdr_core.md](docs/herdr_tui_vs_herdr_core.md)：Herdr TUI 與 Herdr App + herdr-core 的差異、環境變數與本專案規則
+- [.claude/skills/herdr-env-detect/README.md](.claude/skills/herdr-env-detect/README.md)：跨平台 Herdr 環境偵測與驗收技能包
 - [CHANGELOG.md](CHANGELOG.md)：版本與 commit 變更紀錄
 - [docs/2026-11-29-change-record.md](docs/2026-11-29-change-record.md)：本次完整開發、驗收與已知問題紀錄
 - [docs/video_processing_cache.md](docs/video_processing_cache.md)
