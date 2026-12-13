@@ -14,7 +14,8 @@ from groq import Groq
 
 from services.language_codes import normalize_language
 
-# Whisper prompts are limited (OpenAI: 224 tokens); keep the glossary short.
+# OpenAI whisper-1 caps the prompt at 224 tokens; this conservative character
+# budget keeps typical glossaries under the limit without token estimation.
 MAX_GLOSSARY_CHARS = 240
 
 
@@ -23,7 +24,12 @@ def _normalize_prompt_text(text: str) -> str:
 
 
 def _echoes_prompt(text: str, prompt: Optional[str]) -> bool:
-    """Detect Whisper echoing the prompt on silent/music-only audio."""
+    """Detect Whisper echoing the prompt on silent/music-only audio.
+
+    Whisper treats the prompt as preceding transcript text. On segments with
+    music or silence it may output the prompt itself (e.g. "Proper nouns...")
+    instead of the audio, so the caller retries once without the prompt.
+    """
     if not prompt:
         return False
     normalized_text = _normalize_prompt_text(text)
@@ -36,7 +42,12 @@ def _echoes_prompt(text: str, prompt: Optional[str]) -> bool:
 
 
 def resolve_whisper_prompt() -> Optional[str]:
-    """Build an optional Whisper prompt from the WHISPER_GLOSSARY env var."""
+    """Build an optional Whisper prompt from WHISPER_GLOSSARY.
+
+    Terms may be separated by commas, semicolons, pipes or newlines. Duplicates
+    are removed and the prompt is capped at MAX_GLOSSARY_CHARS. Returns None
+    when the variable is unset or empty, so no prompt is sent by default.
+    """
     raw = os.getenv("WHISPER_GLOSSARY", "").strip()
     if not raw:
         return None
@@ -128,7 +139,8 @@ class AudioTranscriptionService:
             api_key: API key (falls back to OPENAI_API_KEY / GROQ_API_KEY env var)
             language: Language code (e.g., 'en', 'zh', 'ja'). Auto-detect if None.
             provider: "openai" or "groq"
-            prompt: Optional glossary prompt to bias proper-noun spelling
+            prompt: Optional glossary prompt to bias proper-noun spelling;
+                echoed prompts are retried once without the prompt
 
         Returns:
             Dict with transcription text and segments
@@ -144,6 +156,8 @@ class AudioTranscriptionService:
 
         try:
             result = call(prompt)
+            # Silent/music-only audio can make Whisper echo the prompt; retry
+            # once without it so glossary text never becomes a subtitle.
             if prompt and _echoes_prompt(result.get("text", ""), prompt):
                 print(
                     "[Whisper] Prompt echo detected; "
