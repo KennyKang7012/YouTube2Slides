@@ -1,6 +1,6 @@
 # Handoff 交接文檔
 
-> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 20:47` ｜ 分支：`docs/handoff-concurrency-test` ｜ 撰寫時 HEAD：`1dcb434`（main）
+> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 20:49` ｜ 分支：`docs/handoff-ffmpeg-failure` ｜ 撰寫時 HEAD：`330e354`（main）
 
 ---
 
@@ -41,6 +41,7 @@
 - ✅ **IAv0Yi5aDGA 15 段交叉檢查**：15 段無人工對照的內容已抽音檔並用第二次 Groq ASR 比對；11 段原文正確、#6／#11 為短音檔 ASR 誤導、#7 為真錯（`Cloud`→`Claude`）、#14 為命名變體（`herdr-swarm-kit`）。報告：`storage/audio/review/IAv0Yi5aDGA.no_ref_manifest.md`。
 - ✅ **IAv0Yi5aDGA Cloud 修正**：`Cloud`／`Cloud.md` 共 9 處 → `Claude`／`CLAUDE.md`；來源、翻譯、結果 JSON（364 幀）已同步；備份 `storage/backups/*.bak-20261213-201627`。
 - ✅ **並行競態 runtime 測試**：`jNQXAC9IVRw` 720p 同時送 `middle`／`start` 兩個完整處理請求；第二個 job 在第一個完成後 **0.0005s** 才開始，兩者 completed、各 6 幀；最終結果 6 幀、0 缺檔、frames 目錄 6 張（無殘留）。
+- ✅ **ffmpeg 局部失敗 runtime 測試**：`jNQXAC9IVRw` 3 個 timestamps，其中 9999s 模擬 `ffmpeg.Error`；frames 2 張（index 1、3），字幕 A／C、翻譯 甲／丙 正確對齊；其他 timestamp 用真 ffmpeg。
 - ✅ **`WjUafw0p528` 首次測試（69 字元 prompt）**：1080p、Groq、zh-TW、大綱；221 幀；`Codex`／`Antigravity` 正確，但比較句仍是 `Cloud, Codes, Glockbot, Antigravity`。
 - ✅ **加入 `Claude`／`Grok Bot`（87 字元）重轉**：203 幀；`Glockbot` → `Glock Bots`；`Claude` 被誤植到結尾。判定 prompt 不穩定，`.env` 已還原為 69 字元。
 - ✅ **`WjUafw0p528` 最終人工修正**：`Cloud` → `Claude`（3）、`Codes` → `Codex`、`Glock Bots` → `Grok Bot`（2）、`DUIT` → `Duet`、結尾 → `科技兔的頻道`；API 快取命中、203 幀；備份見 `storage/backups/*.bak-20261213-193340`／`195226`／`195428`。
@@ -84,7 +85,7 @@
 
 - **專案流程**：依 `CLAUDE.md`——從 `main` 切分支、先寫失敗測試、改完跑 `cd backend && uv run pytest -q`、同步文件。
 - **環境**：後端 `uv run`（Python 3.11.12）、ffmpeg 8.1.1、Node 24；所有 Python 指令加 `uv run`。
-- **分支現況**：目前是 `docs/handoff-concurrency-test`；`main` 在 `1dcb434`，已包含 R1–R12、Whisper glossary prompt／替換表／per-video 與文件。
+- **分支現況**：目前是 `docs/handoff-ffmpeg-failure`；`main` 在 `330e354`，已包含 R1–R12、Whisper glossary prompt／替換表／per-video 與文件。
 - **全域處理鎖**：`process_video_task` 一次只跑一個 job；不同影片也會排隊。若需要並行，改成 per-video+quality 鎖。
 - **刪除保護**：處理中的影片 DELETE 回 409；檢查與刪除之間仍有極小時序窗口。
 - **靜態檔案**：只公開 `frames/`、`subtitles/`；`videos/`、`results/`、`audio/` 不可直接 GET。
@@ -115,6 +116,7 @@
 - **IAv0Yi5aDGA 15 段交叉檢查**：11 段正確、#6／#11 為短音檔 ASR 誤導、#7 真錯已修、#14 命名變體。第二次 ASR 不等於真人聽音檔。
 - **IAv0Yi5aDGA Cloud 修正**：`Cloud` 0、`Claude` 15、`CLAUDE.md` 2；API 同參數回「已載入完整快取結果」。
 - **並行序列化已實測**：兩個 720p job 的時間戳顯示第二個在第一個完成後 0.0005s 才開始；最終 frames 與 signature 一致，沒有混合或殘留。
+- **R5 ffmpeg 局部失敗已實測**：單一 timestamp 失敗時 frames 少一張，但 `frame["index"]` 對齊，字幕與翻譯不位移；測試以模擬 `ffmpeg.Error` 觸發，不是損壞影片。
 - **`WjUafw0p528` 最終結果**：203 幀；`Cloud`／`Codes`／`Glock`／`DUIT` 皆為 0；`Claude` 3、`Codex` 3、`Grok Bot` 2、`Duet` 1、`科技兔` 1；API 同參數回「已載入完整快取結果」。
 
 ---
@@ -122,7 +124,6 @@
 ## 6. 待確認事項
 
 - [ ] **`HANDOFF.md` 是否進版控** — 卡在：目前已進 repo；若不想保留，需加入 `.gitignore`；需：使用者決定 — **待確認**
-- [ ] **ffmpeg 局部失敗的 runtime 重現** — 卡在：難以穩定觸發；並行競態已於 2026-12-13 實測（序列化成立）；需：安排 ffmpeg 失敗測試 — **待確認**
 - [ ] **IAv0 15 段仍待真人聽音檔** — 卡在：已完成第二次 ASR＋人工字幕交叉檢查，但沒有真人逐段聽；#14 命名變體也待確認；需：使用者抽聽 `storage/audio/review/*.mp3` — **待確認**
 - [ ] **Per-video 檔案需人工維護** — 卡在：沒有 UI／API，需手動建立 `storage/glossary/{video_id}.json`；需：決定是否加 UI 或維持檔案式 — **待確認**
 - [ ] **重新轉錄可能覆寫人工修正** — 卡在：若 `.whisper.srt`／sidecar 被刪除、provider 更換或走不同路徑，會重新轉錄；需：決定是否把校正版視為正式來源並加保護 — **待確認**
@@ -152,4 +153,4 @@
 2. **決定 `HANDOFF.md` 是否進版控**（若不想保留，加入 `.gitignore`）— Review 文件索引已補。
 3. **真人抽聽 15 段 mp3**（`storage/audio/review/IAv0Yi5aDGA_noref_*.mp3`）— 已完成第二次 ASR 交叉檢查；#14 命名變體待確認。
 4. **Per-video 替換表**：已實作 `storage/glossary/{video_id}.json`（與全域合併、per-video 優先）；下一步是決定是否加 UI／API 欄位。
-5. **可選：runtime 重現 ffmpeg 局部失敗** — 並行競態已驗證；R5 的 ffmpeg 失敗路徑仍只有單元測試。
+5. **可選：用真實損壞影片重現 ffmpeg 失敗** — 目前以模擬 `ffmpeg.Error` 驗證；真實損壞影片尚未測試。
