@@ -1,6 +1,6 @@
 # Handoff 交接文檔
 
-> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 22:16` ｜ 分支：`docs/handoff-l3-merged` ｜ main HEAD：以 `git log --oneline -1` 為準（不寫死 hash）
+> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 22:27` ｜ 分支：`docs/ollama-full-run-result` ｜ main HEAD：以 `git log --oneline -1` 為準（不寫死 hash）
 
 ---
 
@@ -48,6 +48,7 @@
 - ✅ **`WjUafw0p528` 首次測試（69 字元 prompt）**：1080p、Groq、zh-TW、大綱；221 幀；`Codex`／`Antigravity` 正確，但比較句仍是 `Cloud, Codes, Glockbot, Antigravity`。
 - ✅ **加入 `Claude`／`Grok Bot`（87 字元）重轉**：203 幀；`Glockbot` → `Glock Bots`；`Claude` 被誤植到結尾。判定 prompt 不穩定，`.env` 已還原為 69 字元。
 - ✅ **`WjUafw0p528` 最終人工修正**：`Cloud` → `Claude`（3）、`Codes` → `Codex`、`Glock Bots` → `Grok Bot`（2）、`DUIT` → `Duet`、結尾 → `科技兔的頻道`；API 快取命中、203 幀；備份見 `storage/backups/*.bak-20261213-193340`／`195226`／`195428`。
+- ✅ **Ollama 完整影片 E2E（2026-12-13，`5xuQ1HxImuY`）**：488 秒、無 YouTube 字幕 → Groq Whisper 89 段（8.7s）；L3 繁化 83/89 段；Ollama `deepseek-v4.1-flash:cloud` 翻譯 89/89、`complete`、0 失敗（125s）；89 幀；大綱 833 字（11.6s）；總計 3m16s。譯文 OpenCC `s2t` 僅 2 字變動（`裡面`／`只是`，皆誤判），**0 個真正簡體殘留**。ASR 專有名詞仍有 `Gimini`／`ChapT`／`ChetPT`／`ClaudeCode`／`CloudOps` 等錯誤，`#74` 有重複幻覺，需 glossary／替換或人工修正。
 - ✅ **Ollama smoke（2026-12-13）**：`deepseek-v4.1-flash:cloud` 翻譯 10 段 en→zh-TW：2 批、7.5s、10/10、0 失敗、`s2t` 可轉換字元 0；大綱（前 15 段）10.6s、1,374 字；`/api/ai-providers` 與 `/api/ollama/models` 正常。樣本小，未做完整影片 E2E。
 - ✅ **OpenCC 評估**（PR #51）：7 份譯文實測 `s2t`／`s2twp` 誤改多於修正；L2 不採用，L3 可用 `s2tw`＋gate。報告 `docs/opencc_evaluation.md`。
 - ✅ **Whisper 中文繁化（L3）**（PR #52，merge `8e16978`）：`zh` 轉錄後產生 `{video}.{lang}.tw.srt`，原始 `.whisper.srt` 保留；逐段 gate（傳統字比例 <10%）；翻譯 metadata 加 `source_variant: "tw"`。新增 9 項測試，後端 **234 passed**；真實 Groq 20 秒 7/7 段轉換、`WjU` 156/203 段、`IAv0` 2/364 段、二次轉換 0。詳見 `docs/TODO.md` #15。
@@ -127,6 +128,7 @@
 - **並行序列化已實測**：兩個 720p job 的時間戳顯示第二個在第一個完成後 0.0005s 才開始；最終 frames 與 signature 一致，沒有混合或殘留。
 - **R5 ffmpeg 局部失敗已實測**：單一 timestamp 失敗時 frames 少一張，但 `frame["index"]` 對齊，字幕與翻譯不位移；測試以模擬 `ffmpeg.Error` 觸發，不是損壞影片。
 - **`WjUafw0p528` 最終結果**：203 幀；`Cloud`／`Codes`／`Glock`／`DUIT` 皆為 0；`Claude` 3、`Codex` 3、`Grok Bot` 2、`Duet` 1、`科技兔` 1；API 同參數回「已載入完整快取結果」。
+- **Ollama 完整影片 E2E 已通過**：`5xuQ1HxImuY` 360p、89 段／89 幀、`translation.status=complete`、0 失敗、總計 3m16s；輸出全繁體（s2t 2 字皆誤判）。**問題在 ASR 專有名詞與一段幻覺，不在 Ollama 翻譯**：`Gimini`／`ChapT`／`ChetPT`／`ClaudeCode`／`CloudOps`、`#74` 重複「風格有一個風格…」。要改善需 glossary／per-video 替換或人工修，不是換 provider。
 - **Ollama 服務層 smoke 已通過**：`deepseek-v4.1-flash:cloud` 翻譯 10 段英文字幕 7.5s、10/10、0 失敗，輸出全繁體（OpenCC `s2t` 0 變動）；大綱 10.6s、1,374 字、1,863 tokens。只測服務層與前 15 段大綱，不是完整影片 E2E；樣本小，不能保證長篇無簡體殘留。
 - **L3 繁化已實測**：20 秒 Groq 片段 7/7 段簡體→繁體；`WjU` 203 段改 156 段；`IAv0`（人工繁體化）364 段只改 2 段（`够→夠`、`贴→貼`），已繁體段未被誤改；二次轉換 0 段。gate 會跳過混合段，OpenCC 切詞錯誤仍可能殘留，需抽查。
 - **Per-video 鎖已 runtime 驗證**（port 8010，另起 uvicorn，不動 Herdr 的 8000）：`WjUafw0p528` 與 `IAv0Yi5aDGA` 同時送出 → 兩個 job 的 `prepare` 相隔 1.5 ms、metadata 時段重疊（14.146–18.846 與 14.147–19.729），都 completed、命中完整快取（203／364 幀）。舊全域鎖下第二個 job 的 `prepare` 會在第一個 complete 之後。同影片兩個 1080p 請求：metadata 並行、processing 依鎖序列化，皆 completed、203 幀；因快取命中只需毫秒，runtime 無法直接觀察互斥區間，同影片互斥由單元測試（sleep＋重疊計數）證明。
