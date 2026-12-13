@@ -410,7 +410,9 @@ Access to fetch has been blocked by CORS policy
 ## 文件
 
 - [CHANGELOG.md](CHANGELOG.md)：版本與 commit 變更紀錄
+- [docs/TODO.md](docs/TODO.md)：待辦追蹤清單（含狀態標示與驗證方式）
 - [docs/Review.md](docs/Review.md)：2026-12-13 code review（12 項 finding、修復狀態與驗證結果）
+- [HANDOFF.md](HANDOFF.md)：目前交接狀態、E2E 結果與待確認事項
 - [docs/2026-11-29-change-record.md](docs/2026-11-29-change-record.md)：本次完整開發、驗收與已知問題紀錄
 - [docs/video_processing_cache.md](docs/video_processing_cache.md)
 - [docs/whisper_transcription.md](docs/whisper_transcription.md)
@@ -466,9 +468,9 @@ Access to fetch has been blocked by CORS policy
 ## 已知限制
 
 - 舊版結果沒有 `signature`、舊翻譯沒有 metadata：升級後第一次請求會完整重跑／重新翻譯一次。
-- Google Translate 429 時會靜默回原文；AI 翻譯批次錯誤也會回填原文。
+- Google Translate 或 AI 翻譯失敗時會保留原文並把 `translation.status` 標為 `partial`；429／401／403 等永久性錯誤不重試並中止剩餘批次。`partial` 結果不寫翻譯 metadata，也不會被完整快取當成命中。
 - 影格寬度依畫質輸出（360→640、480→854、720→1280、1080→1920），來源較窄時不放大。1080p 的 storage 佔用約為 1280 寬的 1.82 倍（503 張影片實測 1.21 GB → 2.21 GB），細節見 `docs/TODO.md` #4。
-- Whisper 回傳語言名稱（如 `Chinese`）直接作為翻譯來源，部分模型可能只轉部分繁體。
+- Whisper 回傳的語言名稱會正規化為 ISO 639-1（`Chinese` → `zh`）；Whisper 輸出本身偏簡體，目前未套 OpenCC，部分模型可能只轉部分繁體。
 
 ## 未來改進
 
