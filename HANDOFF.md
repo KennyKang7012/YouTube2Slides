@@ -1,6 +1,6 @@
 # Handoff 交接文檔
 
-> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 18:12` ｜ 分支：`docs/handoff-e2e-2026-12-13` ｜ 撰寫時 HEAD：`d245d50`（main）
+> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 18:52` ｜ 分支：`docs/handoff-whisper-proofread` ｜ 撰寫時 HEAD：`6f77363`（main）
 
 ---
 
@@ -28,6 +28,9 @@
 - ✅ **文件索引**：`docs/Review.md` 已加入 README「文件」與 CLAUDE.md「文件索引」。
 - ✅ **修正後 E2E（360p 短片）**：`jNQXAC9IVRw`、6 張影格、6/6 字幕對齊、同參數命中完整快取 — `storage/results/jNQXAC9IVRw_360.json`
 - ✅ **修正後 E2E（1080p＋Groq Whisper）**：`IAv0Yi5aDGA`、364 張 1920×1080、Groq sidecar、翻譯 `complete`（`zh` → `zh-TW`，OpenAI）、大綱 1,747 字、364/364 對齊 — `storage/results/IAv0Yi5aDGA_1080.json`
+- ✅ **Groq Whisper 校對**：以人工 zh-TW 字幕比對 364 段，全域相似度 **0.8913**；發現專有名詞（Hurder／Herder／Cloud Code／Herdacord）、同音錯字（總攬／玉三家／動態導／城市／懸角／城中于静）與 26 個簡體字（9 段）。
+- ✅ **建議修正版**：`IAv0Yi5aDGA.zh.whisper.suggested.srt`，68 段變更，相似度提升到 **0.9395**；套用 glossary、10 個高信心錯字與 19 個繁簡字。
+- ✅ **重譯與套用**：`IAv0Yi5aDGA.zh-TW.suggested.translated.srt`（364/364、`complete`、OpenAI）；已替換標準 `.whisper.srt`、`.translated.srt`、meta，並更新 `IAv0Yi5aDGA_1080.json` 的 364 幀；備份在 `storage/backups/*.bak-20261213-182824`。
 
 ---
 
@@ -47,6 +50,9 @@
 | `storage/results/msYtbYxUxFY_1080.json` | 早期 1080p＋AI 翻譯／大綱 baseline | 參考 |
 | `storage/results/jNQXAC9IVRw_360.json` | 修正後 360p E2E 產物 | 參考 |
 | `storage/results/IAv0Yi5aDGA_1080.json` | 修正後 1080p＋Groq Whisper E2E 產物 | 參考 |
+| `storage/subtitles/IAv0Yi5aDGA.zh.whisper.suggested.srt` | 校正版 Whisper 字幕 | 參考 |
+| `storage/subtitles/IAv0Yi5aDGA.zh-TW.suggested.translated.srt` | 校正版重譯 | 已套用 |
+| `storage/backups/*.bak-20261213-182824` | 替換前備份 | 回滾用 |
 
 ---
 
@@ -76,6 +82,9 @@
 - **R5 真實資料對齊**：`IAv0Yi5aDGA` 的 364 張影格與 Whisper SRT 段落 **364/364 一致**；`jNQXAC9IVRw` 6/6。
 - **E2E 靜態與前端**：`/storage/results/*.json` 與 `/storage/videos/*` 回 404，影格回 200；前端顯示 364 張、主圖 `naturalWidth=1920`、翻譯與大綱正常。
 - **Review skill 可被發現**：已出現在可用 skill 清單。
+- **Whisper 校對結果**：`IAv0Yi5aDGA` 364 段對人工字幕全域相似度 **0.8913**；主要問題是專有名詞、同音字與 26 個簡體字（9 段）。校正版提升到 **0.9395**。
+- **標準檔已替換**：`IAv0Yi5aDGA` 的 `.whisper.srt`／`.translated.srt`／meta 與結果 JSON 已同步；API 快取命中回傳新內容，前端第 4 張顯示 `Herdr`。備份可回滾。
+- **這是單支影片的人工資料修正**，不是 app 的自動功能；其他影片仍用原始 Whisper 輸出。
 
 ---
 
@@ -83,7 +92,9 @@
 
 - [ ] **`HANDOFF.md` 是否進版控** — 卡在：目前已進 repo；若不想保留，需加入 `.gitignore`；需：使用者決定 — **待確認**
 - [ ] **並行與 ffmpeg 失敗的 runtime 重現** — 卡在：只用單元測試與連續 job 驗證，沒有真正的雙執行緒競態與 ffmpeg 失敗實跑；需：安排測試時間 — **待確認**
-- [ ] **Groq Whisper 轉錄品質未逐句校對** — 卡在：E2E 只驗證流程與時間軸對齊，沒有校對錯字；需：人工抽樣或使用者確認 — **待確認**
+- [ ] **15 段無人工字幕對照的 Whisper 內容未聽音檔確認** — 卡在：只做文字比對，沒有逐段核對音訊；需：抽聽或使用者確認 — **待確認**
+- [ ] **Glossary／繁簡修正尚未自動化** — 卡在：`audio_transcription.py` 沒有 prompt 參數，OpenCC 未安裝；需：決定是否加 glossary prompt 或 OpenCC 後處理 — **待確認**
+- [ ] **重新轉錄可能覆寫人工修正** — 卡在：若 `.whisper.srt`／sidecar 被刪除、provider 更換或走不同路徑，會重新轉錄；需：決定是否把校正版視為正式來源並加保護 — **待確認**
 - [ ] **其他 AI provider 未實測** — 卡在：Claude／Gemini／Ollama 的翻譯／大綱路徑沒有 E2E；需：可用金鑰與排定測試 — **待確認**
 
 ---
@@ -105,5 +116,6 @@
 
 1. **若需要並行處理**：把 `processing_lock` 改成 per-`video_id:quality` 鎖（`backend/app.py`）— 現在全域鎖會讓不同影片排隊。
 2. **決定 `HANDOFF.md` 是否進版控**（若不想保留，加入 `.gitignore`）— Review 文件索引已補。
-3. **可選：抽樣校對 Groq Whisper 轉錄**（`storage/subtitles/IAv0Yi5aDGA.zh.whisper.srt`）— E2E 只驗證對齊，沒有校對錯字。
-4. **可選：runtime 重現並行競態與 ffmpeg 失敗** — 目前 R4／R6／R8／R5 的失敗路徑只有單元測試。
+3. **抽聽 15 段無人工對照的 Whisper 內容**（`storage/subtitles/IAv0Yi5aDGA.zh.whisper.srt`）— 目前只做文字比對，沒有音檔驗證。
+4. **評估在 Whisper 加 glossary prompt**（`services/audio_transcription.py`）或 OpenCC 後處理 — 避免下一支影片重犯專有名詞與繁簡問題。
+5. **可選：runtime 重現並行競態與 ffmpeg 失敗** — 目前 R4／R6／R8／R5 的失敗路徑只有單元測試。

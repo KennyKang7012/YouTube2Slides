@@ -65,6 +65,7 @@ storage/subtitles/**
 storage/temp/**
 storage/results/**
 storage/audio/**
+storage/backups/**
 
 # Keep directories but ignore contents
 !storage/videos/.gitkeep
