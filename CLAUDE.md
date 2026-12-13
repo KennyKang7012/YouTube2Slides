@@ -27,10 +27,12 @@ YouTube2Slides 是一個將 YouTube 影片轉換為靜態可讀投影片的 Web 
 **先偵測，再套用。** 終端可能是普通終端、Herdr TUI（舊 `herdr`），或 Herdr App + herdr-core（`hc`）。以程序內環境變數判斷；`hc ls` 只代表 core 可達，不代表本程序在 core 的 terminal 內：
 
 ```bash
-if [ -n "${HC_TERMINAL_ID:-}" ]; then
+if [ "${TERM_PROGRAM:-}" = "herdr" ] && [ "${HERDR_ENV:-}" = "1" ]; then
+  echo "herdr-tui: ${HERDR_PANE_ID:-unknown}"
+elif [ -n "${HC_TERMINAL_ID:-}" ]; then
   echo "herdr-core: $HC_TERMINAL_ID"
   if [ "${HERDR_ENV:-}" = "1" ]; then
-    echo "warning: HERDR_ENV=1 also set (likely inherited; cf. herdr-core#86)"
+    echo "warning: HERDR_ENV=1 also set (inherited from TUI? cf. herdr-core#86)"
   fi
 elif [ "${HERDR_ENV:-}" = "1" ]; then
   echo "herdr-tui: ${HERDR_PANE_ID:-unknown}"
@@ -42,14 +44,17 @@ fi
 PowerShell：
 
 ```powershell
-if ($env:HC_TERMINAL_ID) {
+if ($env:TERM_PROGRAM -eq 'herdr' -and $env:HERDR_ENV -eq '1') {
+  "herdr-tui: $($env:HERDR_PANE_ID)"
+} elseif ($env:HC_TERMINAL_ID) {
   "herdr-core: $($env:HC_TERMINAL_ID)"
-  if ($env:HERDR_ENV -eq '1') { "warning: HERDR_ENV=1 also set (likely inherited; cf. herdr-core#86)" }
+  if ($env:HERDR_ENV -eq '1') { "warning: HERDR_ENV=1 also set (inherited from TUI? cf. herdr-core#86)" }
 } elseif ($env:HERDR_ENV -eq '1') { "herdr-tui: $($env:HERDR_PANE_ID)" }
 else { "plain terminal" }
 ```
 
-- 優先順序：`HC_TERMINAL_ID` > `HERDR_ENV=1` > 一般終端。兩者同時存在時以 `HC_TERMINAL_ID` 為準，並視為 TUI 環境外洩的異常（herdr-core#86）；不確定時回報並詢問，不要猜。
+- 優先順序：`TERM_PROGRAM=herdr` + `HERDR_ENV=1` → Herdr TUI；否則 `HC_TERMINAL_ID` → herdr-core；否則 `HERDR_ENV=1` → Herdr TUI；兩者皆無 → 一般終端。
+- `HC_TERMINAL_ID` 與 `HERDR_ENV=1` 同時存在時，**不要只看 `HC_TERMINAL_ID`**：Herdr TUI 從 herdr-core terminal 啟動時，TUI pane 會繼承 `HC_*`（2026-12-13 實測）。以 `TERM_PROGRAM` 區分（`herdr`＝TUI pane、`ghostty`＝core terminal）；仍不確定時回報並詢問，不要猜。
 - 判定後只套用對應環境的章節；不同環境的變數與 CLI 不可混用。
 
 | 判定 | 環境 | CLI | 啟動方式 |
@@ -80,7 +85,7 @@ else { "plain terminal" }
 
 ### 共通
 
-- **Herdr TUI ≠ Herdr App + herdr-core**：`HERDR_ENV`／`HERDR_PANE_ID` 等是舊 `herdr` TUI 的變數；herdr-core 的 terminal 只有 `HC_TERMINAL_ID`、`HC_TERMINAL_SOCKET`、`HC_SCOPE`。判斷是否在 Herdr 內用 `HC_TERMINAL_ID`，不要用 `HERDR_ENV`。差異與依據見 [docs/herdr_tui_vs_herdr_core.md](docs/herdr_tui_vs_herdr_core.md)。
+- **Herdr TUI ≠ Herdr App + herdr-core**：`HERDR_ENV`／`HERDR_PANE_ID` 等是舊 `herdr` TUI 的變數；herdr-core 的 terminal 只有 `HC_TERMINAL_ID`、`HC_TERMINAL_SOCKET`、`HC_SCOPE`。判斷順序：先看 `TERM_PROGRAM=herdr` 加 `HERDR_ENV=1` 是否為 TUI pane，再看 `HC_TERMINAL_ID` 是否為 core terminal；不要單獨用一個變數下結論。差異與依據見 [docs/herdr_tui_vs_herdr_core.md](docs/herdr_tui_vs_herdr_core.md)。
 - 不要修改使用者層級的 TUI 檔案（見上）。
 
 ## Python 環境管理

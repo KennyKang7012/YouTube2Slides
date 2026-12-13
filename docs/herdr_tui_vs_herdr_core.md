@@ -28,21 +28,28 @@
 
 > `$HC_TERMINAL_ID` is your address. Terminals you start are your children.
 
-因此本專案判斷**本程序**是否在 Herdr terminal 內時，**用 `HC_TERMINAL_ID`，不要用 `HERDR_ENV`**；`hc ls` 只代表 core 可達，不能當作身分判斷。
+因此本專案判斷**本程序**是否在 Herdr terminal 內時，不能只看單一變數：先以 `TERM_PROGRAM=herdr` 加 `HERDR_ENV=1` 判 TUI pane，再以 `HC_TERMINAL_ID` 判 core terminal；`hc ls` 只代表 core 可達，不能當作身分判斷。
 
 ## 三態自動偵測
 
 判斷依據是**目前程序的環境變數**，不是 `hc` 是否存在。`hc ls` 成功只代表本機有 core 可達；從普通終端一樣可以 `hc ls` 並控制 core，因此不能用它判斷「本程序是否在 Herdr terminal 內」。
 
-優先順序：`HC_TERMINAL_ID` > `HERDR_ENV=1` > 一般終端。兩者同時存在時以 `HC_TERMINAL_ID` 為準，並視為 TUI 環境外洩（herdr-core#86）。
+關鍵：Herdr TUI 若從 herdr-core terminal 啟動，TUI server 會繼承 `HC_TERMINAL_ID`／`HC_TERMINAL_SOCKET`／`HC_SCOPE`，再傳給所有 TUI pane。此時 TUI pane 會同時有 `HC_*` 與 `HERDR_*`，不能只看 `HC_TERMINAL_ID`。以 `TERM_PROGRAM` 區分：
+
+- `TERM_PROGRAM=herdr`：Herdr TUI pane（2026-12-13 在 0.9.5 實測；`herdr --skill` 未明文記載）。
+- `TERM_PROGRAM=ghostty`：herdr-core terminal（`hc --skill` 明載 core 會設定）。
+
+優先順序：`TERM_PROGRAM=herdr` + `HERDR_ENV=1` → Herdr TUI；否則 `HC_TERMINAL_ID` → herdr-core；否則 `HERDR_ENV=1` → Herdr TUI；兩者皆無 → 一般終端。
 
 Bash（Git Bash／WSL／macOS／Linux）：
 
 ```bash
-if [ -n "${HC_TERMINAL_ID:-}" ]; then
+if [ "${TERM_PROGRAM:-}" = "herdr" ] && [ "${HERDR_ENV:-}" = "1" ]; then
+  echo "herdr-tui: ${HERDR_PANE_ID:-unknown}"
+elif [ -n "${HC_TERMINAL_ID:-}" ]; then
   echo "herdr-core: $HC_TERMINAL_ID"
   if [ "${HERDR_ENV:-}" = "1" ]; then
-    echo "warning: HERDR_ENV=1 also set (likely inherited; cf. herdr-core#86)"
+    echo "warning: HERDR_ENV=1 also set (inherited from TUI? cf. herdr-core#86)"
   fi
 elif [ "${HERDR_ENV:-}" = "1" ]; then
   echo "herdr-tui: ${HERDR_PANE_ID:-unknown}"
@@ -54,30 +61,40 @@ fi
 PowerShell（Windows）：
 
 ```powershell
-if ($env:HC_TERMINAL_ID) {
+if ($env:TERM_PROGRAM -eq 'herdr' -and $env:HERDR_ENV -eq '1') {
+  "herdr-tui: $($env:HERDR_PANE_ID)"
+} elseif ($env:HC_TERMINAL_ID) {
   "herdr-core: $($env:HC_TERMINAL_ID)"
-  if ($env:HERDR_ENV -eq '1') { "warning: HERDR_ENV=1 also set (likely inherited; cf. herdr-core#86)" }
+  if ($env:HERDR_ENV -eq '1') { "warning: HERDR_ENV=1 also set (inherited from TUI? cf. herdr-core#86)" }
 } elseif ($env:HERDR_ENV -eq '1') { "herdr-tui: $($env:HERDR_PANE_ID)" }
 else { "plain terminal" }
 ```
 
 預期輸出：
 
-| 情境 | 輸出 |
-|---|---|
-| Herdr App + herdr-core terminal | `herdr-core: t1y`（ID 依實際 terminal） |
-| Herdr TUI pane | `herdr-tui: w1:p1`（pane ID 依實際值） |
-| 普通終端 | `plain terminal` |
+| 情境 | 判定依據 | 輸出 |
+|---|---|---|
+| Herdr App + herdr-core terminal | `HC_TERMINAL_ID` 非空、`TERM_PROGRAM=ghostty` | `herdr-core: t1y`（ID 依實際 terminal） |
+| Herdr TUI pane（從一般終端啟動） | `HERDR_ENV=1`、無 `HC_TERMINAL_ID`、`TERM_PROGRAM=herdr` | `herdr-tui: w1:p1`（pane ID 依實際值） |
+| Herdr TUI pane（從 herdr-core terminal 啟動） | `HERDR_ENV=1`、繼承 `HC_TERMINAL_ID`、`TERM_PROGRAM=herdr` | `herdr-tui: wF:p1` |
+| 一般終端 | 兩者皆無 | `plain terminal` |
 
-驗證三個分支（不會開啟新 terminal，只在本程序覆寫變數）：
+驗證五個分支（不會開啟新 terminal，只在本程序覆寫變數）：
 
 ```bash
-env -u HC_TERMINAL_ID -u HERDR_ENV bash -c '<上面的 Bash 片段>'                    # plain terminal
-env -u HC_TERMINAL_ID HERDR_ENV=1 HERDR_PANE_ID=w1:p1 bash -c '<上面的 Bash 片段>'  # herdr-tui
-HC_TERMINAL_ID=tX HERDR_ENV=1 bash -c '<上面的 Bash 片段>'                         # herdr-core + warning
+env -u HC_TERMINAL_ID -u HERDR_ENV -u TERM_PROGRAM bash -c '<上面的 Bash 片段>'                    # plain
+env -u HC_TERMINAL_ID TERM_PROGRAM=herdr HERDR_ENV=1 HERDR_PANE_ID=w1:p1 bash -c '<...>'            # TUI
+HC_TERMINAL_ID=tX TERM_PROGRAM=herdr HERDR_ENV=1 HERDR_PANE_ID=w1:p1 bash -c '<...>'                # TUI + 繼承 core
+HC_TERMINAL_ID=tX TERM_PROGRAM=ghostty HERDR_ENV=1 bash -c '<...>'                                  # core + 外洩 TUI
+bash -c '<上面的 Bash 片段>'                                                                        # 目前環境
 ```
 
-本機 2026-12-13 實測：目前程序輸出 `herdr-core: t1y`；`HERDR_ENV` 為空。三個分支的覆寫測試均符合上表。
+本機 2026-12-13 實測：
+
+- Herdr Core pane `t26`：`HC_TERMINAL_ID=t26`、`HERDR_ENV` 空、`TERM_PROGRAM=ghostty` → `herdr-core: t26`。
+- Herdr TUI（`t27` 內啟動，TUI pane `wF:p1`）：`HC_TERMINAL_ID=t27`（繼承）、`HERDR_ENV=1`、`HERDR_PANE_ID=wF:p1`、`TERM_PROGRAM=herdr` → 新判定 `herdr-tui: wF:p1`；舊的 `HC_TERMINAL_ID` 優先會誤判為 `herdr-core: t27`。
+- Core 模擬外洩（`t28`）：`HC_TERMINAL_ID=t28`、`HERDR_ENV=1`、`TERM_PROGRAM=ghostty` → `herdr-core: t28`。
+- 五個分支的覆寫測試均符合上表，exit code 皆為 0。測試 pane `t26`／`t28` 已移除。
 
 ## Coding Agent 啟動時的條件式確認
 
@@ -87,7 +104,7 @@ HC_TERMINAL_ID=tX HERDR_ENV=1 bash -c '<上面的 Bash 片段>'                 
    - `herdr-core`：用 `hc`；服務顯示在 Herdr pane；遵守 `CLAUDE.md` 的 `t21`／`t22` 慣例。
    - `herdr-tui`：用 `herdr`；不要用 `hc`；不要修改使用者的 TUI skill／hook。
    - `plain terminal`：照平常方式啟動前後端；不要呼叫 `hc`／`herdr`。
-4. 兩者同時存在或無法判定：以 `HC_TERMINAL_ID` 為準，回報並詢問（herdr-core#86）；不要猜。
+4. 兩者同時存在：先看 `TERM_PROGRAM`（`herdr`＝TUI pane、`ghostty`＝core terminal）；仍無法判定時回報並詢問（herdr-core#86），不要猜。
 
 ## 官方依據與實測
 
@@ -122,7 +139,7 @@ HC_TERMINAL_ID=tX HERDR_ENV=1 bash -c '<上面的 Bash 片段>'                 
 
 1. **`hc: command not found`**：可能不在 herdr-core 的 terminal，或 `PATH` 未含 `hc`。先確認 `hc --version`；若判定為 `herdr-tui` 或一般終端，依對應章節操作，不要假設 `hc` 可用。
 2. **`HERDR_ENV` 是空的，但 `hc` 可用**：正常。herdr-core 不使用 `HERDR_ENV`；用 `HC_TERMINAL_ID` 判斷。
-3. **`HERDR_ENV=1` 與 `HC_TERMINAL_ID` 同時存在**：可能是 core 從 TUI pane 自動啟動而繼承了 TUI 變數（issue #86）。terminal 身分以 `HC_TERMINAL_ID` 為準。
+3. **`HERDR_ENV=1` 與 `HC_TERMINAL_ID` 同時存在**：可能是 core 繼承 TUI 變數（issue #86），也可能是 TUI 從 core terminal 啟動而繼承 `HC_*`（2026-12-13 實測）。以 `TERM_PROGRAM` 區分：`herdr` → TUI pane、`ghostty` → core terminal；不要只看 `HC_TERMINAL_ID`。
 4. **skill 說「不是在 Herdr 內」**：該 skill 是 Herdr TUI 專用，gate 是 `HERDR_ENV=1`，在 herdr-core 下本來就不成立；不要因此修改 skill。
 5. **TUI hook 沒有回報狀態**：同一原因（`HERDR_ENV` gate）；herdr-core 的狀態來自程式的 OSC 7501 報告（`hc --skill`）。實際整合方式未驗證，勿直接改使用者 hook。
 
@@ -132,6 +149,8 @@ HC_TERMINAL_ID=tX HERDR_ENV=1 bash -c '<上面的 Bash 片段>'                 
 - `herdr.dev/llms-full.txt` 只涵蓋 `/tui/docs/`，沒有 herdr-core 的環境變數章節；桌面版的說明以 `AGENTS.md` 與 `--skill` 手冊為準。
 - TUI 與 core 可同時存在；從 TUI 啟動 core 時可能發生環境變數外洩。
 - 本次未實作 herdr-core 的 agent 狀態回報整合，只記錄差異。
+- `TERM_PROGRAM=herdr` 是 Herdr TUI 0.9.5 的實測值；`herdr --skill` 未明文記載，未來版本若改值需重新確認判定。
+- Herdr TUI 從 herdr-core terminal 啟動時，TUI pane 會繼承 `HC_*`；此時 `HC_TERMINAL_ID` 指向 hosting terminal，不代表目前 pane。
 
 ## 重現步驟
 
@@ -139,3 +158,4 @@ HC_TERMINAL_ID=tX HERDR_ENV=1 bash -c '<上面的 Bash 片段>'                 
 2. 執行 `$env:HERDR_ENV`，herdr-core 管理的 terminal 應為空。
 3. 執行 `hc ls --json`，應看到自己的 terminal 與其他 live terminal。
 4. 需要新的乾淨 terminal 驗證時：`hc run --bg --name envprobe pwsh -NoProfile -Command 'Get-ChildItem Env: | Where-Object Name -match "HERDR|^HC_"'`，讀完輸出後 `hc rm envprobe`。
+5. （選用）在 herdr-core terminal 內啟動 `herdr`，於 TUI pane 執行 `$env:TERM_PROGRAM`／`$env:HC_TERMINAL_ID`／`$env:HERDR_ENV`；應看到 `herdr`、hosting terminal ID、`1`，判定應為 `herdr-tui`。
