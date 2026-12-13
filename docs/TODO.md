@@ -204,6 +204,7 @@
 
 ### 14. 翻譯輸出套 OpenCC（L2） — ⏸ 需決策
 
+- **2026-12-13 Ollama smoke**：`deepseek-v4.1-flash:cloud` 以 10 段英文字幕翻 `zh-TW`：2 批、7.5s、10/10 成功、0 failures，OpenCC `s2t` 可轉換字元 **0**（全繁體）；大綱（前 15 段字幕）10.6s、1,374 字、1,863 tokens。`/api/ai-providers` 回 `openai/gemini/ollama`，`/api/ollama/models` 回 5 個 cloud 模型。樣本小，不能證明長篇或技術文本不會殘留簡體，但這條路徑可用。
 - **2026-12-13 評估完成**：不建議在 L2 直接套 `s2t`／`s2twp`。7 份譯文（含 4 份舊結果）實測，`s2t` 誤改 `核准→覈准`、`系統→係統`、`明了→明瞭`、`和面板→和麪板`；`s2twp` 另有 `通過→透過`、`文件→檔案`、`參數→引數` 等語意改寫。目前 3 份 OpenAI 譯文套 `s2tw` 為 0 個真正簡體修正、6 個錯誤；真正殘留都在舊結果。完整數據、樣本與建議見 [docs/opencc_evaluation.md](opencc_evaluation.md)。若仍要做，方向是 provider 層偵測＋重試，而不是事後改寫。
 - **目標**：保證譯文是繁體，不依賴模型聽不聽 prompt（Ollama 實測有部分簡體殘留）。
 - **做法**：`translate_subtitle_texts()` 成功後，若目標語言是中文，對輸出套 OpenCC `s2twp`（或 `s2tw`）再寫檔。
