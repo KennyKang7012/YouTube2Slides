@@ -22,7 +22,7 @@ YouTube2Slides 是一個將 YouTube 影片轉換為靜態可讀投影片的 Web 
 
 ## 執行環境偵測（Herdr App／Herdr TUI／一般終端，條件式）
 
-**Coding Agent 啟動時：先讀本檔與 [docs/herdr_tui_vs_herdr_core.md](docs/herdr_tui_vs_herdr_core.md) 的相關章節，再執行三態偵測，依結果套用對應規則；不可憑假設跳過偵測。**
+**Coding Agent 啟動時：先讀本檔與 [docs/herdr_tui_vs_herdr_core.md](docs/herdr_tui_vs_herdr_core.md) 的相關章節，再執行環境偵測，依結果套用對應規則；不可憑假設跳過偵測。**
 
 **先偵測，再套用。** 終端可能是普通終端、Herdr TUI（舊 `herdr`），或 Herdr App + herdr-core（`hc`）。以程序內環境變數判斷；`hc ls` 只代表 core 可達，不代表本程序在 core 的 terminal 內：
 
