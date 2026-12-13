@@ -1,6 +1,6 @@
 # Handoff 交接文檔
 
-> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 20:49` ｜ 分支：`docs/handoff-ffmpeg-failure` ｜ 撰寫時 HEAD：`330e354`（main）
+> 專案：`YouTube2Slides` ｜ 產出時間：`2026-12-13 20:51` ｜ 分支：`docs/handoff-head-047a8aa` ｜ 撰寫時 HEAD：`047a8aa`（main）
 
 ---
 
@@ -85,7 +85,7 @@
 
 - **專案流程**：依 `CLAUDE.md`——從 `main` 切分支、先寫失敗測試、改完跑 `cd backend && uv run pytest -q`、同步文件。
 - **環境**：後端 `uv run`（Python 3.11.12）、ffmpeg 8.1.1、Node 24；所有 Python 指令加 `uv run`。
-- **分支現況**：目前是 `docs/handoff-ffmpeg-failure`；`main` 在 `330e354`，已包含 R1–R12、Whisper glossary prompt／替換表／per-video 與文件。
+- **分支現況**：目前是 `docs/handoff-head-047a8aa`；`main` 在 `047a8aa`，已包含 R1–R12、Whisper glossary prompt／替換表／per-video 與文件。
 - **全域處理鎖**：`process_video_task` 一次只跑一個 job；不同影片也會排隊。若需要並行，改成 per-video+quality 鎖。
 - **刪除保護**：處理中的影片 DELETE 回 409；檢查與刪除之間仍有極小時序窗口。
 - **靜態檔案**：只公開 `frames/`、`subtitles/`；`videos/`、`results/`、`audio/` 不可直接 GET。
