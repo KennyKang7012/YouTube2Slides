@@ -20,6 +20,23 @@ YouTube2Slides 是一個將 YouTube 影片轉換為靜態可讀投影片的 Web 
 5. **文件同步**：`README.md`、`CLAUDE.md`、`CHANGELOG.md`、`docs/` 與 `docs/TODO.md` 的狀態要一起更新。
 6. **回報**：寫清楚哪些已實測、哪些是推測、哪些是已知限制；不可只說「完成」。
 
+## 執行環境（Herdr APP，條件式）
+
+**先偵測，再套用。** 終端可能由 **Herdr APP**（`herdr-app`）＋ **herdr-core（`hc`）** 管理，也可能是普通終端：
+
+```bash
+hc ls --json >/dev/null 2>&1 && echo "herdr-managed" || echo "plain terminal"
+```
+
+- 只有偵測成功（`hc` 可用且有 live terminal）才套用以下方式；普通終端照平常的啟動方式，不要呼叫 `hc`。
+- Herdr 環境下控制終端用 `hc`，不要用舊 `herdr` TUI 的 pane 指令。
+- 先確認環境：`hc ls --json`（終端清單）、`hc get <t>`（argv／cwd／前景程序）、`hc read <t> --lines N`（畫面）。
+- 重啟服務：`hc interrupt <t>` → 等提示字元出現 → `hc send <t> "cd /d <專案>\backend && uv run python app.py"` → 輪詢 `http://127.0.0.1:8000/` 到 200。
+- 目前慣例（pane ID 可能變，操作前先 `hc get` 確認）：後端 `t21`（`cd backend && uv run python app.py`，port 8000）；前端 `t22`（`cd frontend && npm start`，port 3000）。
+- 不要用隱藏背景程序啟動前後端；使用者要求顯示在 Herdr pane。
+- `~/.config/herdr-app/AGENTS.md` 由 Herdr 每次啟動覆寫，不要編輯；個人設定筆記放同目錄的 `AGENTS.local.md`。
+- 詳細用法：`hc --help`；視窗／layout 指令：`herdr-app commands`。
+
 ## Python 環境管理
 
 本專案使用 **uv** 作為 Python 套件管理工具：
