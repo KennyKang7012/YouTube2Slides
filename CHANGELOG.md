@@ -9,6 +9,7 @@
 
 - `WHISPER_GLOSSARY`：逗號／換行分隔的專有名詞會作為 OpenAI／Groq Whisper 的 `prompt`，降低產品名與人名拼錯；去重、上限 240 字元，未設定時不傳。若偵測到 prompt 被回顯（靜音／音樂段落），會自動重試一次不帶 prompt。新增 9 項測試。
 - `WHISPER_GLOSSARY_REPLACEMENTS`：`wrong=right` 精確替換表，長字優先、區分大小寫，套用到全文與 segments；用於 prompt 無法穩定修正的產品名。新增 8 項測試。
+- Per-video 替換表：`storage/glossary/{video_id}.json`，與全域替換表合併、同名 key 以 per-video 為準；適合 `Cloud`／`Codes` 這類上下文相關詞。新增 5 項測試。
 
 ### Fixed
 
@@ -38,7 +39,7 @@
 
 ### Tests
 
-- 後端 **211 passed**（新增 `tests/test_url_validation.py` 18 項、`tests/test_security_hardening.py` 4 項、`tests/test_processing_concurrency.py` 4 項、`tests/test_frame_integrity.py` 3 項、`tests/test_review_cleanup.py` 5 項、`tests/test_whisper_glossary.py` 9 項、`tests/test_whisper_replacements.py` 8 項）。
+- 後端 **216 passed**（新增 `tests/test_url_validation.py` 18 項、`tests/test_security_hardening.py` 4 項、`tests/test_processing_concurrency.py` 4 項、`tests/test_frame_integrity.py` 3 項、`tests/test_review_cleanup.py` 5 項、`tests/test_whisper_glossary.py` 9 項、`tests/test_whisper_replacements.py` 8 項、`tests/test_whisper_per_video_glossary.py` 5 項）。
 - 前端 **21 passed**（新增 XSS 回歸測試 1 項）。
 - **E2E（修正後）**：
   - `jNQXAC9IVRw` 360p：6 張影格、6/6 字幕對齊、同參數命中完整快取。

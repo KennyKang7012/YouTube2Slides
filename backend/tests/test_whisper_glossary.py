@@ -143,7 +143,12 @@ def test_transcribe_video_resolves_glossary(monkeypatch):
     captured = {}
 
     def fake_transcribe(
-        audio_path, api_key=None, language=None, provider="openai", prompt=None
+        audio_path,
+        api_key=None,
+        language=None,
+        provider="openai",
+        prompt=None,
+        replacements=None,
     ):
         captured["prompt"] = prompt
         return {"language": "English", "duration": 1.0, "segments": []}

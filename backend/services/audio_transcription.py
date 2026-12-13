@@ -163,6 +163,8 @@ class AudioTranscriptionService:
         self.audio_dir.mkdir(parents=True, exist_ok=True)
         self.subtitle_dir = Path("../storage/subtitles")
         self.subtitle_dir.mkdir(parents=True, exist_ok=True)
+        self.glossary_dir = Path("../storage/glossary")
+        self.glossary_dir.mkdir(parents=True, exist_ok=True)
 
     def extract_audio_from_video(self, video_path: str, video_id: str) -> str:
         """
@@ -205,6 +207,7 @@ class AudioTranscriptionService:
         language: Optional[str] = None,
         provider: str = "openai",
         prompt: Optional[str] = None,
+        replacements: Optional[Dict[str, str]] = None,
     ) -> Dict:
         """
         Transcribe audio using Whisper API
@@ -216,6 +219,8 @@ class AudioTranscriptionService:
             provider: "openai" or "groq"
             prompt: Optional glossary prompt to bias proper-noun spelling;
                 echoed prompts are retried once without the prompt
+            replacements: Explicit post-processing map; None uses
+                WHISPER_GLOSSARY_REPLACEMENTS
 
         Returns:
             Dict with transcription text and segments
@@ -239,10 +244,14 @@ class AudioTranscriptionService:
                     "retrying without glossary prompt"
                 )
                 result = call(None)
-            replacements = resolve_whisper_replacements()
-            if replacements:
+            used_replacements = (
+                replacements
+                if replacements is not None
+                else resolve_whisper_replacements()
+            )
+            if used_replacements:
                 result = apply_replacements_to_transcription(
-                    result, replacements
+                    result, used_replacements
                 )
             return result
         except Exception as e:
@@ -308,6 +317,38 @@ class AudioTranscriptionService:
             'duration': transcription.duration,
             'segments': transcription.segments
         }
+
+    def load_video_replacements(self, video_id: str) -> Dict[str, str]:
+        """Load per-video replacements from storage/glossary/{video_id}.json.
+
+        The file is a JSON object of exact wrong=right pairs. Invalid entries
+        are ignored; a missing or malformed file yields an empty map.
+        """
+        path = self.glossary_dir / f"{video_id}.json"
+        if not path.exists():
+            return {}
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception as e:
+            print(f"[Whisper] Failed to read per-video glossary {path}: {e}")
+            return {}
+        if not isinstance(data, dict):
+            print(f"[Whisper] Per-video glossary must be an object: {path}")
+            return {}
+
+        replacements = {}
+        for wrong, right in data.items():
+            if isinstance(wrong, str) and isinstance(right, str):
+                wrong = wrong.strip()
+                right = right.strip()
+                if wrong and right and wrong != right:
+                    replacements[wrong] = right
+        if replacements:
+            print(
+                f"[Whisper] Loaded {len(replacements)} per-video "
+                f"replacements for {video_id}"
+            )
+        return replacements
 
     def save_transcription_as_srt(
         self,
@@ -383,8 +424,17 @@ class AudioTranscriptionService:
         prompt = resolve_whisper_prompt()
         if prompt:
             print(f"[Whisper] Using glossary prompt ({len(prompt)} chars)")
+        replacements = {
+            **resolve_whisper_replacements(),
+            **self.load_video_replacements(video_id),
+        }
         transcription = self.transcribe_audio(
-            audio_path, api_key, language, provider, prompt=prompt
+            audio_path,
+            api_key,
+            language,
+            provider,
+            prompt=prompt,
+            replacements=replacements,
         )
 
         # Whisper 回的是語言名稱（Chinese／English）；統一轉成 ISO 639-1，

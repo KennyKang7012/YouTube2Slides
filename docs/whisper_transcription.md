@@ -52,7 +52,19 @@ WHISPER_GLOSSARY_REPLACEMENTS=Hurder=Herdr,Herder=Herdr,Herdacord=herdr-core,Glo
 - 在 prompt 回顯處理後執行；未設定時不影響輸出。
 - 精確字串替換，不做上下文判斷；`Cloud=Claude`、`Codes=Codex` 這類 generic 詞建議只在特定影片加。
 
-兩者改完後需重啟後端（`load_dotenv()` 在啟動時讀取）。測試：`tests/test_whisper_glossary.py`（9 項）、`tests/test_whisper_replacements.py`（8 項）。
+### 3. Per-video 替換（上下文相關詞）
+
+`storage/glossary/{video_id}.json`：
+
+```json
+{"Cloud": "Claude", "Codes": "Codex", "DUIT": "Duet", "AntiGraphity": "Antigravity"}
+```
+
+- 只對該 `video_id` 生效；與全域 `WHISPER_GLOSSARY_REPLACEMENTS` 合併，同名 key 以 per-video 為準。
+- 適合 `Cloud`／`Codes` 這類只在特定影片成立的詞。
+- 檔案在 `storage/`（gitignored），不隨 repo 散布。
+
+Prompt／全域替換改完後需重啟後端（`load_dotenv()` 在啟動時讀取）；per-video JSON 在轉錄時直接讀取，不需要重啟。測試：`tests/test_whisper_glossary.py`（9 項）、`tests/test_whisper_replacements.py`（8 項）、`tests/test_whisper_per_video_glossary.py`（5 項）。
 
 ## 技術細節
 
